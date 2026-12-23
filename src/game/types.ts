@@ -55,9 +55,13 @@ export type FlagKey =
   | 'HABIB_VISIT'
   | 'JALIL_TALKED'
   | 'EXAMPLE_FAMILY_VISITED'
+  | 'EXAMPLE_UNLOCKED'
   | 'HELPLINE_USED'
   | 'RINA_CAMERA_OFF'
   | 'RINA_PRIVACY'
+  | 'RINA_PRESSURE'
+  | 'RINA_PRIVACY_VIOLATED'
+  | 'CH4_COUNTDOWN_EXPIRED'
   | 'HEADMASTER_ALLY'
   | 'TEACHER_ALLY'
   | 'SHAME_FLAG'
@@ -89,6 +93,7 @@ export interface StateCondition {
   flagTrue?: FlagKey[];
   flagFalse?: FlagKey[];
   minInterviewsDone?: number;
+  minPersuasionUsed?: number;
   endingIn?: string[];
 }
 
@@ -129,11 +134,13 @@ export type CameraShotId =
   | 'library_lantern'
   | 'rice_field'
   | 'library_opening'
+  | 'repair_field_dusk'
   | 'rina_courtyard'
   | 'school_corridor'
   | 'father_verandah'
   | 'example_family'
   | 'crisis_phone'
+  | 'ch4_ghat_dawn'
   | 'wedding_field'
   | 'embankment_sunrise'
   | 'smart_agri'
@@ -164,6 +171,8 @@ export interface ChoiceOption {
   requires?: StateCondition;
   requiresCameraOff?: boolean;
   requiresCameraOn?: boolean;
+  persuasionKey?: 'arg_law' | 'arg_example' | 'arg_fear' | 'arg_silence' | 'arg_shame';
+  hideWhenLocked?: boolean;
 }
 
 export interface AllocationTask {
@@ -196,6 +205,8 @@ export interface StoryNode {
   allocationBudget?: number;
   allocationTasks?: AllocationTask[];
   allocationDoneGoto?: string;
+  isPersuasionLoop?: boolean;
+  maxPersuasionRounds?: number;
   endingId?: string;
   endingTitle?: string;
   endingNote?: string;

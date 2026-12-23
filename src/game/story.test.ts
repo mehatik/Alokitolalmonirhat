@@ -374,7 +374,7 @@ test('ch3 conditional Rafiq/Sohel repair, 2-of-3 tasks, TANIA_PRIVACY, all 4 end
   assert.ok(catalog.some((c) => c.id === 'k3_b' && c.requiresBlur));
 
   const toCh4Good = jumpToChapter(s, 4).state;
-  assert.equal(toCh4Good.nodeId, 'ch4_1_rina');
+  assert.equal(toCh4Good.nodeId, 'ch4_1_intro');
 
   const negTaniaState = { ...s, vars: { ...s.vars, TN: -1 } };
   const toCh4Repair = jumpToChapter(negTaniaState, 4).state;
@@ -390,3 +390,159 @@ test('ch3 conditional Rafiq/Sohel repair, 2-of-3 tasks, TANIA_PRIVACY, all 4 end
   const emptyState = advanceLine({ ...s, nodeId: 'ch3_6_opening', vars: { ...s.vars, TN: -2, L: 2 } }).state;
   assert.equal(emptyState.nodeId, 'ch3_6_end_empty');
 });
+
+test('Chapter 4: TN < 0 repair, courtyard consent, persuasion loop, example family, open door ending & Ch5 callback', () => {
+  // Start with carry-over flags: TN=-1, SEED_MARRIAGE, FATHER_AGREED, MAHFUZ_OPEN
+  let s = createInitialGameState();
+  s = {
+    ...s,
+    flags: {
+      ...s.flags,
+      SEED_MARRIAGE: true,
+      FATHER_AGREED: true,
+      MAHFUZ_OPEN: true,
+    },
+    vars: { ...s.vars, TN: -1 },
+  };
+  s = jumpToChapter(s, 4).state;
+  assert.equal(s.nodeId, 'ch4_0_entry');
+
+  // 4.0 Repair with apology (+3 TN) -> 4.1 intro -> neighbor cameo -> Rina
+  s = chooseOption(s, getNodeById('ch4_0_entry')!.choices![1]).state;
+  assert.equal(s.vars.TN, 2);
+  s = advanceLine(s).state; // ch4_0_after_ok -> ch4_1_intro
+  assert.equal(s.nodeId, 'ch4_1_intro');
+  s = advanceLine(s).state; // ch4_1_neighbor (SEED_MARRIAGE)
+  assert.equal(s.nodeId, 'ch4_1_neighbor');
+  s = advanceLine(s).state; // ch4_1_rina
+  assert.equal(s.nodeId, 'ch4_1_rina');
+
+  // Turn camera off -> R+3 -> affirm -> countdown 3 -> Tania cameo -> 4.2 school
+  s = chooseOption(s, getNodeById('ch4_1_rina')!.choices![0]).state;
+  assert.equal(s.flags.RINA_CAMERA_OFF, true);
+  assert.equal(s.vars.R, 3);
+  s = chooseOption(s, getNodeById('ch4_1_open')!.choices![0]).state; // ch4_1_countdown (R=5)
+  assert.equal(s.vars.R, 5);
+  assert.equal(s.countdownDays, 3);
+  s = advanceLine(s).state; // ch4_1_tania_cameo
+  assert.equal(s.nodeId, 'ch4_1_tania_cameo');
+  s = advanceLine(s).state; // ch4_1_tania_reply
+  s = advanceLine(s).state; // ch4_2_corridor
+  assert.equal(s.nodeId, 'ch4_2_corridor');
+
+  // 4.2 Salma + Headmaster allies -> F=0 -> 4.3 verandah
+  s = chooseOption(s, getNodeById('ch4_2_corridor')!.choices![0]).state; // TEACHER_ALLY
+  assert.equal(s.flags.TEACHER_ALLY, true);
+  s = advanceLine(s).state; // ch4_2_headmaster
+  s = chooseOption(s, getNodeById('ch4_2_headmaster')!.choices![0]).state; // HEADMASTER_ALLY (+1 F -> F=0)
+  assert.equal(s.flags.HEADMASTER_ALLY, true);
+  s = advanceLine(s).state; // ch4_2_hm_yes -> ch4_3_verandah
+  s = advanceLine(s).state; // ch4_3_persuade_1
+  assert.equal(s.nodeId, 'ch4_3_persuade_1');
+  assert.equal(s.countdownDays, 2);
+
+  // 4.3 Persuasion loop: arg_example (+2 F -> F=2) + arg_fear (+2 F -> F=4, hits early exit threshold!)
+  const p1 = getNodeById('ch4_3_persuade_1')!;
+  const exChoice = p1.choices!.find((c) => c.persuasionKey === 'arg_example')!;
+  s = chooseOption(s, exChoice).state;
+  assert.ok(s.persuasionUsed.includes('arg_example'));
+  assert.equal(s.flags.EXAMPLE_UNLOCKED, true);
+  assert.equal(s.nodeId, 'ch4_3_persuade_2');
+
+  const p2 = getNodeById('ch4_3_persuade_2')!;
+  const fearChoice = p2.choices!.find((c) => c.persuasionKey === 'arg_fear')!;
+  s = chooseOption(s, fearChoice).state;
+  assert.ok(s.persuasionUsed.includes('arg_fear'));
+  assert.equal(s.vars.F, 4);
+  // Early exit at F >= 4 skips ch4_3_persuade_3 -> routes to ch4_3_verdict!
+  assert.equal(s.nodeId, 'ch4_3_verdict');
+
+  // 4.4 Example family -> step back -> EXAMPLE_FAMILY_VISITED + k4_a
+  s = advanceLine(s).state; // ch4_4_example
+  assert.equal(s.nodeId, 'ch4_4_example');
+  s = advanceLine(s).state; // ch4_4_father
+  s = advanceLine(s).state; // ch4_4_anwar_ask
+  s = advanceLine(s).state; // ch4_4_father_ans
+  s = chooseOption(s, getNodeById('ch4_4_father_ans')!.choices![0]).state;
+  assert.equal(s.flags.EXAMPLE_FAMILY_VISITED, true);
+  assert.ok(s.clips.some((c) => c.id === 'k4_a' && c.consentState === 'green'));
+  s = advanceLine(s).state; // ch4_4_anwar_shift -> ch4_5_crisis
+  assert.equal(s.nodeId, 'ch4_5_crisis');
+  assert.equal(s.countdownDays, 1);
+
+  // 4.5 Social mediation (HEADMASTER_ALLY) -> 4.6 wedding -> ending ch4_open_door (R >= 5, F >= 4)
+  const mediateChoice = getNodeById('ch4_5_crisis')!.choices!.find((c) => c.id === 'ch4_5_mediate_hm')!;
+  s = chooseOption(s, mediateChoice).state;
+  s = advanceLine(s).state; // ch4_5_after_mediate
+  s = advanceLine(s).state; // ch4_5_after_mediate_boyfather
+  assert.equal(s.nodeId, 'ch4_6_wedding');
+  assert.equal(s.countdownDays, null);
+  s = advanceLine(s).state; // ch4_6_groom_father
+  s = advanceLine(s).state; // ch4_6_bride_mother
+  s = advanceLine(s).state; // ch4_6_end_open
+  assert.equal(s.nodeId, 'ch4_6_end_open');
+  assert.equal(s.chapterEndings[4]?.endingId, 'ch4_open_door');
+  assert.ok(s.clips.some((c) => c.id === 'k4_b' && c.consentState === 'amber' && c.requiresBlur));
+
+  // Optional Tania & Salma beats fire cleanly at 4.6 end
+  s = advanceLine(s).state;
+  assert.equal(s.nodeId, 'ch4_6_tania_opt');
+  s = advanceLine(s).state;
+  assert.equal(s.nodeId, 'ch4_6_salma_opt');
+
+  // Carry-over into Chapter 5 skips follow-up (open door) and enters ch5_1_planting
+  const ch5State = jumpToChapter(s, 5).state;
+  assert.equal(ch5State.nodeId, 'ch5_1_planting');
+});
+
+test('Chapter 4: crisis helpline placeholder, public harm clip k4_violation, countdown expiry & Ch5 follow-up', () => {
+  const base = jumpToChapter(createInitialGameState(), 4).state;
+
+  // 1. Helpline path -> exact placeholder text & protected_at_cost ending -> Ch5 ch5_0_entry
+  const crisisNode = getNodeById('ch4_5_crisis')!;
+  const helplineLowF = crisisNode.choices!.find((c) => c.id === 'ch4_5_helpline_low_f')!;
+  let sHelp = chooseOption({ ...base, nodeId: 'ch4_5_crisis', vars: { ...base.vars, F: -1, R: 1 } }, helplineLowF).state;
+  assert.equal(sHelp.flags.HELPLINE_USED, true);
+  assert.equal(sHelp.nodeId, 'ch4_5_after_helpline');
+  assert.ok(getNodeById(sHelp.nodeId)!.text.includes('[আনুষ্ঠানিক হেল্পলাইন নম্বর ও বার্তা স্থানীয় অংশীদারদের দ্বারা যাচাই করে বসাতে হবে]'));
+  sHelp = advanceLine(sHelp).state; // ch4_5_after_helpline_mahfuz
+  sHelp = advanceLine(sHelp).state; // ch4_6_wedding
+  sHelp = advanceLine(sHelp).state; // ch4_6_groom_father
+  sHelp = advanceLine(sHelp).state; // ch4_6_bride_mother
+  sHelp = advanceLine(sHelp).state; // ch4_6_end_protected
+  assert.equal(sHelp.nodeId, 'ch4_6_end_protected');
+  assert.equal(sHelp.chapterEndings[4]?.endingId, 'protected_at_cost');
+  assert.equal(jumpToChapter(sHelp, 5).state.nodeId, 'ch5_0_entry');
+
+  // 2. Public violation -> k4_violation red clip -> Ch5 harm reflection in editing suite
+  const pubChoice = crisisNode.choices!.find((c) => c.id === 'ch4_5_public')!;
+  const sPub = chooseOption({ ...base, nodeId: 'ch4_5_crisis', vars: { ...base.vars, R: 3, F: 1 } }, pubChoice).state;
+  assert.equal(sPub.flags.RINA_PRIVACY_VIOLATED, true);
+  assert.ok(sPub.clips.some((c) => c.id === 'k4_violation' && c.consentState === 'red'));
+  assert.ok(buildCh5ClipCatalog(sPub).some((c) => c.id === 'k4_violation'));
+
+  // 3. Wait/countdown expiry -> blackout transition -> ch4_5_dawn_ghat -> unresolved ending -> Ch5 ch5_0_entry
+  const waitChoice = crisisNode.choices!.find((c) => c.id === 'ch4_5_wait')!;
+  let sWait = chooseOption({ ...base, nodeId: 'ch4_5_crisis', vars: { ...base.vars, R: 4, F: 3 } }, waitChoice).state;
+  assert.equal(sWait.flags.CH4_COUNTDOWN_EXPIRED, true);
+  assert.equal(sWait.nodeId, 'ch4_5_after_wait');
+  sWait = advanceLine(sWait).state;
+  assert.equal(sWait.nodeId, 'ch4_5_dawn_ghat');
+  sWait = advanceLine(sWait).state; // ch4_6_wedding
+  sWait = advanceLine(sWait).state; // ch4_6_groom_father
+  sWait = advanceLine(sWait).state; // ch4_6_bride_mother
+  sWait = advanceLine(sWait).state; // ch4_6_end_unresolved
+  assert.equal(sWait.nodeId, 'ch4_6_end_unresolved');
+  assert.equal(sWait.chapterEndings[4]?.endingId, 'unresolved');
+  assert.equal(jumpToChapter(sWait, 5).state.nodeId, 'ch5_0_entry');
+
+  // 4. Postponed date ending (R in 2..4, F in 2..3, not expired/helpline)
+  const sPostponed = advanceLine({
+    ...base,
+    nodeId: 'ch4_6_bride_mother',
+    vars: { ...base.vars, R: 3, F: 2 },
+  }).state;
+  assert.equal(sPostponed.nodeId, 'ch4_6_end_postponed');
+  assert.equal(sPostponed.chapterEndings[4]?.endingId, 'postponed_date');
+});
+

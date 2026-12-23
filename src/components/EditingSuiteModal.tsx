@@ -94,6 +94,11 @@ export const EditingSuiteModal: React.FC<EditingSuiteModalProps> = ({
 
         {/* Clip Timeline List */}
         <div className="p-4 sm:p-5 doc-scroll space-y-2.5 flex-1">
+          {(gameState.flags.RINA_PRIVACY_VIOLATED || redCount > 0) && (
+            <div className="rounded-lg bg-[#451717]/75 border border-[#dc4c4c]/60 px-4 py-2.5 text-xs text-[#fde8e8]">
+              ক্ষতি-প্রতিফলন: অধ্যায়ে সম্মতি বা গোপনীয়তা ভঙ্গ হয়েছে। লাল ক্লিপ প্রদর্শনীতে রাখলে Consent Integrity (CI) ও সামাজিক বিশ্বাস কমে।
+            </div>
+          )}
           {clips.map((clip) => {
             const isLocked = Boolean(clip.lockedReason);
             const isSelected = selectedIds.includes(clip.id);
@@ -239,6 +244,7 @@ export const ConsentRoundModal: React.FC<ConsentRoundModalProps> = ({
     k2_g: { speaker: 'সোহেলের মা', text: 'মায়ের গলা থাকবে, মুখ থাকবে না—কথা ছিল। আমি দেখে নিই।' },
     k3_b: { speaker: 'তানিয়ার মা', text: 'আমার মুখ নয়। মেয়ের গলা আর হাত থাকুক।' },
     k4_b: { speaker: 'আনোয়ার (রিনার বাবা)', text: 'মেয়ের কণ্ঠ থাকবে, মুখ থাকবে না। আমি লিখিতভাবে সম্মতি দেব।' },
+    k4_violation: { speaker: 'রিনা', text: 'আপনি বলেছিলেন আমার মুখ দেখাবেন না। এই ফুটেজ রাখলে আমি আর কথা বলব না।' },
   };
 
   return (

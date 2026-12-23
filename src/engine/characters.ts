@@ -312,6 +312,26 @@ export const CHARACTER_PRESETS: Record<
     style: 'saree',
     height: 1.58,
   },
+  rina_mother: {
+    key: 'rina_mother',
+    label: 'রিনার মা',
+    skin: 0x996948,
+    topColor: 0x7c5b48,
+    bottomColor: 0x5c4234,
+    accentColor: 0xd1b794,
+    style: 'saree',
+    height: 1.56,
+  },
+  bride_mother: {
+    key: 'bride_mother',
+    label: 'কনের মা',
+    skin: 0xa2714f,
+    topColor: 0x1f6343,
+    bottomColor: 0xd9a845,
+    accentColor: 0xe6c873,
+    style: 'saree',
+    height: 1.58,
+  },
 };
 
 function makeFabricMaterial(

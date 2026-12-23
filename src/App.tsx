@@ -95,7 +95,14 @@ export default function App() {
   const activeNode = useMemo(() => getNodeById(gameState.nodeId) ?? getNodeById('ch1_1_start')!, [gameState.nodeId]);
   const meter = useMemo(() => computeCommunityMeter(gameState), [gameState]);
   const hasPendingEpilogue = useMemo(() => {
-    if (activeNode.type !== 'ending' || !activeNode.next) return false;
+    if (activeNode.type !== 'ending') return false;
+    if (activeNode.nextByCondition) {
+      return activeNode.nextByCondition.some((b) => {
+        const target = getNodeById(b.goto);
+        return Boolean(target && evaluateCondition(gameState, b.condition) && evaluateCondition(gameState, target.condition));
+      });
+    }
+    if (!activeNode.next) return false;
     const epilogue = getNodeById(activeNode.next);
     return Boolean(epilogue && evaluateCondition(gameState, epilogue.condition));
   }, [activeNode, gameState]);
@@ -252,6 +259,13 @@ export default function App() {
         ch3_library_night: 'ch3_library_night',
         ch3_rice_field: 'ch3_rice_field',
         ch3_library_open: 'ch3_library_open',
+        ch4_repair: 'ch4_repair',
+        ch4_courtyard: 'ch4_courtyard',
+        ch4_school: 'ch4_school',
+        ch4_verandah: 'ch4_verandah',
+        ch4_example: 'ch4_example',
+        ch4_dawn_ghat: 'ch4_dawn',
+        ch4_wedding: 'ch4_wedding',
       };
       audioRef.current?.setMode(modeMap[sceneId] ?? 'default');
     } else {
@@ -422,6 +436,13 @@ export default function App() {
           ch3_library_night: 'ch3_library_night',
           ch3_rice_field: 'ch3_rice_field',
           ch3_library_open: 'ch3_library_open',
+          ch4_repair: 'ch4_repair',
+          ch4_courtyard: 'ch4_courtyard',
+          ch4_school: 'ch4_school',
+          ch4_verandah: 'ch4_verandah',
+          ch4_example: 'ch4_example',
+          ch4_dawn_ghat: 'ch4_dawn',
+          ch4_wedding: 'ch4_wedding',
         };
         audioRef.current?.setMode(modeMap[sceneId] ?? 'default');
       }
@@ -554,6 +575,11 @@ export default function App() {
                 wp_lib: { sceneId: 'ch3_library', preset: 'library_morning', mode: 'ch3_library' },
                 wp_lantern: { sceneId: 'ch3_library_night', preset: 'library_lantern_night', mode: 'ch3_library_night' },
                 wp_rice: { sceneId: 'ch3_rice_field', preset: 'rice_field_morning', mode: 'ch3_rice_field' },
+                wp_ch4_courtyard: { sceneId: 'ch4_courtyard', preset: 'golden_afternoon', mode: 'ch4_courtyard' },
+                wp_ch4_school: { sceneId: 'ch4_school', preset: 'school_morning', mode: 'ch4_school' },
+                wp_ch4_verandah: { sceneId: 'ch4_verandah', preset: 'twilight_courtyard', mode: 'ch4_verandah' },
+                wp_ch4_example: { sceneId: 'ch4_example', preset: 'afternoon_home', mode: 'ch4_example' },
+                wp_ch4_wedding: { sceneId: 'ch4_wedding', preset: 'golden_afternoon', mode: 'ch4_wedding' },
               };
               const mapped = wpScene[wp.id];
               if (mapped) {

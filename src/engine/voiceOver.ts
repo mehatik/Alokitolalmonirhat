@@ -50,6 +50,11 @@ const VOICE_PROFILES: Record<string, VoiceProfile> = {
   nurjahan: { rate: 0.86, pitch: 1.04, volume: 0.94, label: 'ব্যথিত ও ধীর' },
   salma: { rate: 0.94, pitch: 1.08, volume: 0.98, label: 'দায়িত্বশীল ও শান্ত' },
   parveen: { rate: 0.95, pitch: 1.1, volume: 0.98, label: 'আত্মবিশ্বাসী ও স্থির' },
+  rina_mother: { rate: 0.87, pitch: 1.05, volume: 0.94, label: 'চিন্তিত ও মমতাময়ী' },
+  bride_mother: { rate: 0.92, pitch: 1.07, volume: 0.98, label: 'স্বস্তি ও উষ্ণতা' },
+  bride: { rate: 0.95, pitch: 1.14, volume: 0.98, label: 'শান্ত ও দৃঢ়' },
+  groom: { rate: 0.94, pitch: 0.92, volume: 0.98, label: 'স্পষ্ট ও বিনয়ী' },
+  helpline: { rate: 0.94, pitch: 1.02, volume: 0.95, label: 'সতর্ক ও সহায়ক' },
   // Youth / community
   rafiq: { rate: 0.98, pitch: 1.12, volume: 0.98, label: 'তরুণ ও সচেতন' },
   sabur: { rate: 0.9, pitch: 0.88, volume: 0.98, label: 'সহজ ও প্রশ্নশীল' },
@@ -70,14 +75,20 @@ export function resolveVoiceProfile(speakerKey?: string, speakerLabel?: string):
   if (label.includes('শিরিন')) return VOICE_PROFILES.shirin;
   if (label.includes('সোহেলের মা')) return VOICE_PROFILES.sohel_mother;
   if (label.includes('সোহেল')) return VOICE_PROFILES.sohel;
+  if (label.includes('রিনার মা')) return VOICE_PROFILES.rina_mother;
   if (label.includes('রিনা')) return VOICE_PROFILES.rina;
+  if (label.includes('কনের মা')) return VOICE_PROFILES.bride_mother;
+  if (label.includes('কনে')) return VOICE_PROFILES.bride;
+  if (label.includes('বরের বাবা')) return VOICE_PROFILES.groom_father;
+  if (label.includes('বর')) return VOICE_PROFILES.groom;
+  if (label.includes('হেল্পলাইন')) return VOICE_PROFILES.helpline;
   if (label.includes('তানিয়ার মা') || label.includes('তানিয়ার মা')) return VOICE_PROFILES.tania_mother;
   if (label.includes('তানিয়ার বাবা') || label.includes('তানিয়ার বাবা')) return VOICE_PROFILES.tania_father;
   if (label.includes('তানিয়া') || label.includes('তানিয়া')) return VOICE_PROFILES.tania;
   if (label.includes('মিনহাজ')) return VOICE_PROFILES.minhaj;
   if (label.includes('আব্দুল করিম') || label.includes('প্রবীণ')) return VOICE_PROFILES.abdul_karim;
   if (label.includes('আনোয়ার') || label.includes('আনোয়ার')) return VOICE_PROFILES.anwar;
-  if (label.includes('নূরজাহান')) return VOICE_PROFILES.nurjahan;
+  if (label.includes('নূরজাহান') || label.includes('প্রতিবেশী')) return VOICE_PROFILES.nurjahan;
   if (label.includes('রফিক')) return VOICE_PROFILES.rafiq;
   if (label.includes('হাবিব')) return VOICE_PROFILES.habib;
   if (label.includes('জলিল')) return VOICE_PROFILES.jalil;

@@ -166,6 +166,11 @@ export const DialogueDock: React.FC<DialogueDockProps> = ({
                   টোকেন: {allocated.length}/{budget}
                 </span>
               )}
+              {node.isPersuasionLoop && (
+                <span className="text-xs text-[#f2b84b] tabular-nums">
+                  বোঝানোর যুক্তি: {Math.min(gameState.persuasionUsed.length, node.maxPersuasionRounds ?? 3)}/{node.maxPersuasionRounds ?? 3}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={voiceSpeaking ? onStopVoice : onPlayVoice}
@@ -241,6 +246,12 @@ export const DialogueDock: React.FC<DialogueDockProps> = ({
               <div className="flex flex-col gap-2">
                 {node.choices.map((opt) => {
                   const locked = opt.requires ? !evaluateCondition(gameState, opt.requires) : false;
+                  const persuasionAlreadyUsed = Boolean(
+                    opt.persuasionKey && gameState.persuasionUsed.includes(opt.persuasionKey)
+                  );
+                  if ((opt.hideWhenLocked && locked) || persuasionAlreadyUsed) {
+                    return null;
+                  }
                   const alreadyDone =
                     node.type === 'interview' &&
                     opt.id.startsWith('talk_') &&

@@ -1,16 +1,34 @@
 import * as THREE from 'three';
 import type { QualityTier } from '../../game/types';
 import type { ProceduralTextureBank } from '../textures';
-import { spawnPresetCharacter } from '../characters';
 import {
-  buildBambooTinHouse,
+  buildCharacter,
+  CHARACTER_PRESETS,
+  spawnPresetCharacter,
+  type CharacterActor,
+} from '../characters';
+import {
   buildFireflies,
   buildHurricaneLantern,
-  buildMarigoldGarland,
   buildVillageTree,
-  createSurfaceMaterial,
 } from '../sceneProps';
-import type { BuiltChapterScene } from './chapter1Scene';
+import { buildChapter4Zones } from '../chapter4Props';
+import type { BuiltChapterScene, StorySceneProgress } from './chapter1Scene';
+
+function setLanternActive(lantern: THREE.Object3D, on: boolean, lightIntensity = 4.0): void {
+  lantern.traverse((child) => {
+    if (child.name === 'glow_sprite') {
+      child.visible = on;
+    } else if ((child as THREE.PointLight).isLight) {
+      (child as THREE.PointLight).intensity = on ? lightIntensity : 0;
+    } else if ((child as THREE.Mesh).isMesh) {
+      const mat = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      if (mat && 'emissiveIntensity' in mat) {
+        mat.emissiveIntensity = on ? Math.max(1.2, lightIntensity * 0.4) : 0;
+      }
+    }
+  });
+}
 
 export function buildChapter4Scene(
   tex: ProceduralTextureBank,
@@ -22,147 +40,385 @@ export function buildChapter4Scene(
   const castShadow = tier !== 'low' && !isSoftwareGl;
   const fresnel = true;
 
-  // Ground
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(110, 110),
-    createSurfaceMaterial(tex.mud, { repeat: [14, 14], roughness: 0.92 })
+  const zones = buildChapter4Zones(tex, tier, isSoftwareGl);
+  root.add(
+    zones.repairZone,
+    zones.courtyardZone,
+    zones.schoolZone,
+    zones.verandahZone,
+    zones.exampleZone,
+    zones.dawnGhatZone,
+    zones.weddingZone
   );
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  root.add(ground);
 
-  // 4.1 Rina's mud courtyard house
-  const rinaHouse = buildBambooTinHouse(tex, {
-    width: 4.4,
-    depth: 3.2,
-    height: 2.2,
-    tinColor: 0xc2b8a8,
-    castShadow,
-    fresnel,
-  });
-  rinaHouse.position.set(-10, 0, -4);
-  root.add(rinaHouse);
-
-  // Courtyard mat + kerosene lantern
-  const rinaMat = new THREE.Mesh(
-    new THREE.BoxGeometry(3.8, 0.04, 2.8),
-    new THREE.MeshStandardMaterial({ color: 0xa6895a, roughness: 0.95 })
-  );
-  rinaMat.position.set(-10, 0.02, -0.5);
-  rinaMat.receiveShadow = true;
-  root.add(rinaMat);
-
+  // Hurricane lantern on Anwar's evening verandah
   const verandahLantern = buildHurricaneLantern(tex, true);
-  verandahLantern.position.set(-8.6, 0.04, -1.6);
-  root.add(verandahLantern);
+  verandahLantern.position.set(1.55, 0.27, 0.65);
+  zones.verandahZone.add(verandahLantern);
 
-  // 4.2 School corridor
-  const school = buildBambooTinHouse(tex, {
-    width: 7.0,
-    depth: 3.6,
-    height: 2.7,
-    tinColor: 0xd0dad4,
-    castShadow,
-    fresnel,
-  });
-  school.position.set(1.5, 0, -9.5);
-  root.add(school);
-
-  // 4.4 Example family neat house (Parveen)
-  const exampleHouse = buildBambooTinHouse(tex, {
-    width: 4.8,
-    depth: 3.6,
-    height: 2.5,
-    tinColor: 0xd9e8df,
-    castShadow,
-    fresnel,
-  });
-  exampleHouse.position.set(11.5, 0, -2.5);
-  exampleHouse.rotation.y = -0.35;
-  root.add(exampleHouse);
-
-  // 4.6 Marigold-decorated dowry-free adult wedding field
-  const weddingGroup = new THREE.Group();
-  weddingGroup.position.set(0, 0, 8.5);
-  const archPostMat = new THREE.MeshStandardMaterial({ color: 0x6e5430, roughness: 0.8 });
-  const posts: Array<[number, number]> = [
-    [-3.4, -2.0],
-    [3.4, -2.0],
-    [-3.4, 2.0],
-    [3.4, 2.0],
+  // Surrounding trees per zone for natural horizon framing
+  const zoneTreeOffsets: Array<{ zone: THREE.Group; pts: Array<[number, number, number, number]> }> = [
+    {
+      zone: zones.courtyardZone,
+      pts: [
+        [-6.5, 0, -4.5, 1.08],
+        [6.8, 0, -3.5, 1.15],
+        [-7.5, 0, 4.2, 1.0],
+      ],
+    },
+    {
+      zone: zones.schoolZone,
+      pts: [
+        [-8.0, 0, -3.8, 1.2],
+        [8.2, 0, -3.5, 1.16],
+        [-6.4, 0, 5.2, 1.02],
+      ],
+    },
+    {
+      zone: zones.verandahZone,
+      pts: [
+        [-6.8, 0, -4.2, 1.1],
+        [6.5, 0, -3.8, 1.15],
+      ],
+    },
+    {
+      zone: zones.exampleZone,
+      pts: [
+        [-7.2, 0, -4.0, 1.12],
+        [7.4, 0, -4.4, 1.2],
+      ],
+    },
+    {
+      zone: zones.weddingZone,
+      pts: [
+        [-8.8, 0, -6.2, 1.22],
+        [8.8, 0, -6.2, 1.18],
+        [-9.2, 0, 5.8, 1.08],
+        [9.2, 0, 5.8, 1.1],
+      ],
+    },
   ];
-  posts.forEach(([px, pz]) => {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 3.0, 7), archPostMat);
-    p.position.set(px, 1.5, pz);
-    weddingGroup.add(p);
+  zoneTreeOffsets.forEach(({ zone, pts }) => {
+    pts.forEach(([x, y, z, s]) => {
+      const t = buildVillageTree(s, fresnel, true, castShadow);
+      t.position.set(x, y, z);
+      zone.add(t);
+    });
   });
 
-  // Marigold canopy garlands (SSS Technique 06)
-  for (let i = 0; i < 3; i++) {
-    const gar = buildMarigoldGarland(6.8, 0.48, 18, true);
-    gar.position.set(0, 2.9, -2.0 + i * 2.0);
-    weddingGroup.add(gar);
-  }
-  const stageMat = new THREE.Mesh(
-    new THREE.BoxGeometry(6.6, 0.08, 4.2),
-    new THREE.MeshStandardMaterial({ color: 0x185c3a, roughness: 0.9 })
+  // Fireflies over evening verandah zone
+  const verandahFireflies = buildFireflies(tier === 'low' ? 10 : 22, [16, 2.6, 14]);
+  verandahFireflies.points.position.set(0, 0, 1.5);
+  zones.verandahZone.add(verandahFireflies.points);
+
+  // --- Characters (zone-local groups; strictly separate safeguarding rules) ---
+
+  // 4.0 Repair zone ([45, 0, -30])
+  const repairFather = spawnPresetCharacter('tania_father', [0.6, 0.28, 0.0], -0.45, tex.contactShadow, fresnel, castShadow, {
+    holdingSickle: true,
+    gesture: 'idle',
+  });
+  zones.repairZone.add(repairFather.group);
+
+  // 4.1 Courtyard zone ([-12, 0, -2])
+  const rinaCourt = spawnPresetCharacter('rina', [-0.4, 0.03, 0.9], 0.35, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'idle',
+  });
+  const mahfuzCourt = spawnPresetCharacter('mahfuz', [-2.2, 0, 1.35], 0.72, tex.contactShadow, fresnel, castShadow, {
+    uniform: 'alokito_red_vest',
+    shirtUnderColor: 0xf4f1ea,
+    gesture: 'talk',
+  });
+  const nurjahanCourt = spawnPresetCharacter('nurjahan', [2.6, 0, 0.25], -0.95, tex.contactShadow, fresnel, castShadow);
+  nurjahanCourt.group.visible = false;
+  const rinaMotherCourt = spawnPresetCharacter('rina_mother', [0.15, 0.02, -0.7], 0.15, tex.contactShadow, fresnel, castShadow);
+  rinaMotherCourt.group.visible = false;
+  const taniaCameoCourt = spawnPresetCharacter('tania', [1.4, 0, 2.1], -0.75, tex.contactShadow, fresnel, castShadow, {
+    holdingScienceBook: true,
+    gesture: 'talk',
+  });
+  taniaCameoCourt.group.visible = false;
+  zones.courtyardZone.add(
+    rinaCourt.group,
+    mahfuzCourt.group,
+    nurjahanCourt.group,
+    rinaMotherCourt.group,
+    taniaCameoCourt.group
   );
-  stageMat.position.y = 0.04;
-  stageMat.receiveShadow = true;
-  weddingGroup.add(stageMat);
-  root.add(weddingGroup);
 
-  // Trees
-  [
-    [-16, 0, -8],
-    [-16, 0, 6],
-    [16, 0, -10],
-    [17, 0, 6],
-    [-8, 0, 14],
-    [8, 0, 14],
-  ].forEach(([x, y, z], i) => {
-    const t = buildVillageTree(0.95 + (i % 2) * 0.2, fresnel, true, castShadow);
-    t.position.set(x, y, z);
-    root.add(t);
+  // 4.2 School corridor zone ([0, 0, -24])
+  const salmaSchool = spawnPresetCharacter('salma', [0.35, 0.32, 3.18], 0.12, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'talk',
   });
+  const headmasterSchool = spawnPresetCharacter('headmaster', [2.65, 0.32, 2.65], -0.35, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'idle',
+  });
+  const mahfuzSchool = spawnPresetCharacter('mahfuz', [-2.1, 0, 4.3], 0.55, tex.contactShadow, fresnel, castShadow, {
+    uniform: 'alokito_red_vest',
+    shirtUnderColor: 0xf4f1ea,
+  });
+  zones.schoolZone.add(salmaSchool.group, headmasterSchool.group, mahfuzSchool.group);
 
-  const fireflies = buildFireflies(tier === 'low' ? 12 : 24, [24, 2.8, 22]);
-  root.add(fireflies.points);
+  // 4.3 & 4.5 Verandah zone ([-12, 0, 14])
+  const anwarVerandah = spawnPresetCharacter('anwar', [0.35, 0.27, 0.45], -0.15, tex.contactShadow, fresnel, castShadow, {
+    pose: 'sit',
+  });
+  const rinaMotherVerandah = spawnPresetCharacter('rina_mother', [-1.25, 0.24, -0.32], 0.32, tex.contactShadow, fresnel, castShadow);
+  const mahfuzVerandah = spawnPresetCharacter('mahfuz', [2.05, 0, 1.45], -0.82, tex.contactShadow, fresnel, castShadow, {
+    uniform: 'alokito_red_vest',
+    shirtUnderColor: 0xf4f1ea,
+    gesture: 'talk',
+  });
+  const headmasterVerandah = spawnPresetCharacter('headmaster', [-1.75, 0, 1.65], 0.72, tex.contactShadow, fresnel, castShadow);
+  headmasterVerandah.group.visible = false;
 
-  // Characters
-  const rina = spawnPresetCharacter('rina', [-10.4, 0, -0.4], 0.35, tex.contactShadow, fresnel, castShadow);
-  const anwar = spawnPresetCharacter('anwar', [-8.4, 0, -0.6], -0.4, tex.contactShadow, fresnel, castShadow);
-  const salma = spawnPresetCharacter('salma', [0.6, 0, -6.2], 0.2, tex.contactShadow, fresnel, castShadow);
-  const headmaster = spawnPresetCharacter('headmaster', [2.6, 0, -6.2], -0.35, tex.contactShadow, fresnel, castShadow);
-  const parveen = spawnPresetCharacter('parveen', [10.4, 0, 0.4], -0.5, tex.contactShadow, fresnel, castShadow);
-  const parveenFather = spawnPresetCharacter('parveen_father', [12.0, 0, 0.8], -0.9, tex.contactShadow, fresnel, castShadow);
-  // Adult couple for dowry-free wedding (separate from Rina's case)
-  const groom = spawnPresetCharacter('groom', [-0.7, 0.08, 8.2], 0, tex.contactShadow, fresnel, castShadow);
-  const bride = spawnPresetCharacter('bride', [0.7, 0.08, 8.2], 0, tex.contactShadow, fresnel, castShadow);
-  const groomFather = spawnPresetCharacter('groom_father', [-2.2, 0.08, 8.6], 0.4, tex.contactShadow, fresnel, castShadow);
-  const mahfuz = spawnPresetCharacter('mahfuz', [2.2, 0.08, 8.6], -0.4, tex.contactShadow, fresnel, castShadow);
+  const rinaCrisis = spawnPresetCharacter('rina', [-1.6, 0.24, 0.9], 0.45, tex.contactShadow, fresnel, castShadow, {
+    holdingPhone: true,
+  });
+  rinaCrisis.group.visible = false;
 
-  const actors = [rina, anwar, salma, headmaster, parveen, parveenFather, groom, bride, groomFather, mahfuz];
-  actors.forEach((a) => root.add(a.group));
+  zones.verandahZone.add(
+    anwarVerandah.group,
+    rinaMotherVerandah.group,
+    mahfuzVerandah.group,
+    headmasterVerandah.group,
+    rinaCrisis.group
+  );
+
+  // 4.4 Example family zone ([22, 0, -4])
+  const parveenExample = spawnPresetCharacter('parveen', [-0.55, 0, 0.55], 0.35, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'talk',
+  });
+  const parveenFatherExample = spawnPresetCharacter('parveen_father', [1.1, 0, 0.4], -0.45, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'talk',
+  });
+  const anwarExample = spawnPresetCharacter('anwar', [0.25, 0, 2.0], -0.1, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'idle',
+  });
+  zones.exampleZone.add(parveenExample.group, parveenFatherExample.group, anwarExample.group);
+
+  // 4.5 / 4.6 Dawn Teesta ghat zone ([45, 0, 22])
+  const mahfuzDawn = spawnPresetCharacter('mahfuz', [0, 0.08, 1.0], 0.15, tex.contactShadow, fresnel, castShadow, {
+    uniform: 'alokito_red_vest',
+    shirtUnderColor: 0xf4f1ea,
+    gesture: 'idle',
+  });
+  zones.dawnGhatZone.add(mahfuzDawn.group);
+
+  // 4.6 Marigold-decorated dowry-free wedding zone ([0, 0, 32])
+  // Adult couple strictly separate from Rina
+  const groom = spawnPresetCharacter('groom', [-0.65, 0.08, -0.45], 0.1, tex.contactShadow, fresnel, castShadow);
+  const bride = spawnPresetCharacter('bride', [0.65, 0.08, -0.45], -0.1, tex.contactShadow, fresnel, castShadow);
+  const groomFather = spawnPresetCharacter('groom_father', [-2.15, 0.08, 0.2], 0.55, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'talk',
+  });
+  const brideMother = spawnPresetCharacter('bride_mother', [2.15, 0.08, 0.2], -0.55, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'talk',
+  });
+  const mahfuzWedding = spawnPresetCharacter('mahfuz', [-3.1, 0.08, 1.5], 0.42, tex.contactShadow, fresnel, castShadow, {
+    uniform: 'alokito_red_vest',
+    shirtUnderColor: 0xf4f1ea,
+    gesture: 'talk',
+  });
+  // Two Alokito volunteers in red vests serving guests at banquet tables (never on civilians)
+  const volWedding1 = buildCharacter(
+    {
+      ...CHARACTER_PRESETS.mahfuz,
+      key: 'ch4_vol1',
+      label: 'স্বেচ্ছাসেবী',
+      skin: 0x996a4a,
+      uniform: 'alokito_red_vest',
+      shirtUnderColor: 0xf4f1ea,
+      position: [-4.45, 0, 0.85],
+      rotationY: -1.1,
+      gesture: 'prepare',
+      fabricSet: tex.fabric,
+    },
+    tex.contactShadow,
+    fresnel,
+    castShadow
+  );
+  const volWedding2 = buildCharacter(
+    {
+      ...CHARACTER_PRESETS.salma,
+      key: 'ch4_vol2',
+      label: 'স্বেচ্ছাসেবী',
+      skin: 0xa67350,
+      topColor: 0xf4f1ea,
+      bottomColor: 0xe6dfd0,
+      uniform: 'alokito_red_vest',
+      shirtUnderColor: 0xf4f1ea,
+      position: [4.45, 0, 0.85],
+      rotationY: 1.1,
+      gesture: 'prepare',
+      fabricSet: tex.fabric,
+    },
+    tex.contactShadow,
+    fresnel,
+    castShadow
+  );
+
+  // Conditional Ch4.6 cameos (Tania if FATHER_AGREED, Salma if TEACHER_ALLY, Rina + Anwar ONLY if ch4_open_door in everyday clothes)
+  const taniaWedding = spawnPresetCharacter('tania', [3.35, 0.08, 2.0], -0.45, tex.contactShadow, fresnel, castShadow, {
+    holdingScienceBook: true,
+    gesture: 'talk',
+  });
+  taniaWedding.group.visible = false;
+  const salmaWedding = spawnPresetCharacter('salma', [-3.4, 0.08, 2.25], 0.4, tex.contactShadow, fresnel, castShadow, {
+    gesture: 'talk',
+  });
+  salmaWedding.group.visible = false;
+  const rinaWedding = spawnPresetCharacter('rina', [4.1, 0, 3.3], -0.65, tex.contactShadow, fresnel, castShadow, {
+    holdingNotebook: true,
+    gesture: 'idle',
+  });
+  rinaWedding.group.visible = false;
+  const anwarWedding = spawnPresetCharacter('anwar', [4.95, 0, 3.4], -0.7, tex.contactShadow, fresnel, castShadow);
+  anwarWedding.group.visible = false;
+
+  zones.weddingZone.add(
+    groom.group,
+    bride.group,
+    groomFather.group,
+    brideMother.group,
+    mahfuzWedding.group,
+    volWedding1.group,
+    volWedding2.group,
+    taniaWedding.group,
+    salmaWedding.group,
+    rinaWedding.group,
+    anwarWedding.group
+  );
+
+  const actors: CharacterActor[] = [
+    repairFather,
+    rinaCourt,
+    mahfuzCourt,
+    nurjahanCourt,
+    rinaMotherCourt,
+    taniaCameoCourt,
+    salmaSchool,
+    headmasterSchool,
+    mahfuzSchool,
+    anwarVerandah,
+    rinaMotherVerandah,
+    mahfuzVerandah,
+    headmasterVerandah,
+    rinaCrisis,
+    parveenExample,
+    parveenFatherExample,
+    anwarExample,
+    mahfuzDawn,
+    groom,
+    bride,
+    groomFather,
+    brideMother,
+    mahfuzWedding,
+    volWedding1,
+    volWedding2,
+    taniaWedding,
+    salmaWedding,
+    rinaWedding,
+    anwarWedding,
+  ];
+
+  let curProgress: StorySceneProgress = {
+    sceneId: 'ch4_courtyard',
+    shotId: 'rina_courtyard',
+    nodeId: 'ch4_1_intro',
+    allocatedTasks: [],
+    flags: {},
+    vars: {},
+  };
+
+  const applyProgress = (p: StorySceneProgress) => {
+    curProgress = p;
+    const s = p.sceneId;
+
+    zones.repairZone.visible = s === 'ch4_repair';
+    zones.courtyardZone.visible = s === 'ch4_courtyard';
+    zones.schoolZone.visible = s === 'ch4_school';
+    zones.verandahZone.visible = s === 'ch4_verandah';
+    zones.exampleZone.visible = s === 'ch4_example';
+    zones.dawnGhatZone.visible = s === 'ch4_dawn_ghat';
+    zones.weddingZone.visible = s === 'ch4_wedding';
+
+    // Conditional courtyard appearances
+    nurjahanCourt.group.visible = Boolean(p.flags.SEED_MARRIAGE);
+    rinaMotherCourt.group.visible = p.nodeId === 'ch4_1_mother_stop';
+    taniaCameoCourt.group.visible =
+      Boolean(p.flags.FATHER_AGREED) &&
+      (p.nodeId === 'ch4_1_tania_cameo' || p.nodeId === 'ch4_1_tania_reply');
+
+    // Evening verandah & crisis phone transitions
+    const isWaitBlackout = p.nodeId === 'ch4_5_after_wait';
+    const isCrisis = p.shotId === 'crisis_phone' || p.nodeId.startsWith('ch4_5_');
+    headmasterVerandah.group.visible = Boolean(p.flags.HEADMASTER_ALLY) && !isWaitBlackout;
+    anwarVerandah.group.visible = !isCrisis && !isWaitBlackout;
+    rinaMotherVerandah.group.visible = !isWaitBlackout;
+    mahfuzVerandah.group.visible = !isWaitBlackout;
+    rinaCrisis.group.visible = isCrisis && !isWaitBlackout && p.nodeId !== 'ch4_5_harm_reflect';
+    verandahFireflies.points.visible = s === 'ch4_verandah' && !isWaitBlackout;
+    setLanternActive(verandahLantern, s === 'ch4_verandah' && !isWaitBlackout, isCrisis ? 2.2 : 4.2);
+
+    // Ch4.6 wedding cameos (Rina never appears as bride or near wedding mandap)
+    taniaWedding.group.visible = Boolean(p.flags.FATHER_AGREED);
+    salmaWedding.group.visible = Boolean(p.flags.TEACHER_ALLY);
+    const showOpenRina = p.nodeId === 'ch4_6_end_open';
+    rinaWedding.group.visible = showOpenRina;
+    anwarWedding.group.visible = showOpenRina;
+  };
+
+  applyProgress(curProgress);
 
   return {
     root,
     actors,
     shots: {
-      rina_courtyard: { pos: [-7.2, 1.85, 3.8], look: [-10.0, 1.2, -0.8], preset: 'morning_camp' },
-      school_corridor: { pos: [1.5, 2.1, -1.8], look: [1.5, 1.25, -6.2], preset: 'marigold_midday' },
-      father_verandah: { pos: [-6.4, 1.7, 2.8], look: [-8.6, 1.2, -0.8], preset: 'twilight_courtyard' },
-      example_family: { pos: [7.6, 1.9, 4.0], look: [11.2, 1.25, -0.2], preset: 'golden_afternoon' },
-      crisis_phone: { pos: [-7.8, 1.65, 2.2], look: [-10.2, 1.15, -0.6], preset: 'rain_night' },
-      wedding_field: { pos: [0, 2.8, 16.5], look: [0, 1.4, 8.2], preset: 'marigold_midday' },
+      repair_field_dusk: { pos: [41.5, 1.9, -24.8], look: [45.6, 1.15, -30.0], preset: 'dusk_paddy' },
+      rina_courtyard: { pos: [-9.2, 1.85, 3.8], look: [-12.2, 1.15, -1.2], preset: 'morning_camp' },
+      school_corridor: { pos: [0.4, 2.05, -15.6], look: [0.6, 1.35, -21.2], preset: 'marigold_midday' },
+      father_verandah: { pos: [-9.6, 1.75, 19.6], look: [-11.8, 1.12, 14.3], preset: 'twilight_courtyard' },
+      example_family: { pos: [19.4, 1.88, 1.6], look: [22.2, 1.25, -3.2], preset: 'golden_afternoon' },
+      crisis_phone: { pos: [-11.2, 1.68, 18.6], look: [-13.4, 1.15, 14.7], preset: 'rain_night' },
+      ch4_ghat_dawn: { pos: [45.0, 2.0, 27.6], look: [45.0, 1.15, 22.0], preset: 'sunrise_embankment' },
+      wedding_field: { pos: [0.0, 2.6, 40.6], look: [0.0, 1.5, 31.8], preset: 'marigold_midday' },
     },
     waypoints: [
-      { id: 'wp_rina', label: 'রিনার উঠান', position: [-6.8, 1.9, 3.6], lookAt: [-10.0, 1.2, -0.8], note: 'রিনা ও আনোয়ার' },
-      { id: 'wp_school', label: 'স্কুলের বারান্দা', position: [1.5, 2.1, -1.8], lookAt: [1.5, 1.25, -6.2], note: 'সালমা ম্যাডাম ও প্রধান শিক্ষক' },
-      { id: 'wp_wedding', label: 'গাঁদাফুলের মাঠ', position: [0, 2.6, 15.8], lookAt: [0, 1.4, 8.2], note: 'যৌতুকবিহীন বিবাহ' },
+      { id: 'wp_ch4_courtyard', label: 'রিনার উঠান', position: [-9.2, 1.85, 3.8], lookAt: [-12.2, 1.15, -1.2], note: 'রিনা, মাটির উঠান ও শুকনো মরিচ' },
+      { id: 'wp_ch4_school', label: 'স্কুলের বারান্দা', position: [0.4, 2.05, -15.6], lookAt: [0.6, 1.35, -21.2], note: 'সালমা ম্যাডাম ও প্রধান শিক্ষক' },
+      { id: 'wp_ch4_verandah', label: 'আনোয়ারের বারান্দা', position: [-9.6, 1.75, 19.6], lookAt: [-11.8, 1.12, 14.3], note: 'সন্ধ্যার হারিকেন ও বোঝানোর পর্ব' },
+      { id: 'wp_ch4_example', label: 'আদর্শ পরিবার', position: [19.4, 1.88, 1.6], lookAt: [22.2, 1.25, -3.2], note: 'পারভীন ও তাঁর বাবার বাড়ি' },
+      { id: 'wp_ch4_wedding', label: 'যৌতুকবিহীন বিবাহ', position: [0.0, 2.6, 40.6], lookAt: [0.0, 1.5, 31.8], note: 'গাঁদাফুলের মঞ্চ ও স্বেচ্ছাসেবক' },
     ],
-    update: (time) => {
-      fireflies.update(time);
+    setSceneContext: (sceneId: string) => {
+      applyProgress({ ...curProgress, sceneId });
+    },
+    setStoryState: (state: StorySceneProgress) => {
+      applyProgress(state);
+    },
+    update: (time, _dt, frameIdx, opts) => {
+      if (zones.repairZone.visible) {
+        zones.repairField.update(time);
+      }
+      if (zones.courtyardZone.visible) {
+        zones.hens.forEach((h) => h.update(time));
+      }
+      if (zones.verandahZone.visible && verandahFireflies.points.visible) {
+        verandahFireflies.update(time);
+        const flicker =
+          (curProgress.nodeId.startsWith('ch4_5_') ? 2.1 : 4.0) +
+          Math.sin(time * 8.4) * 0.24 +
+          Math.cos(time * 14.7) * 0.12;
+        verandahLantern.traverse((child) => {
+          if ((child as THREE.PointLight).isLight) {
+            (child as THREE.PointLight).intensity = flicker;
+          }
+        });
+      }
+      if (zones.dawnGhatZone.visible) {
+        zones.dawnRiver.update(time, frameIdx, opts.tier, opts.reflectionOn, opts.causticsOn);
+      }
     },
     dispose: () => {},
   };

@@ -24,6 +24,14 @@ export type AmbienceMode =
   | 'ch3_library_night'
   | 'ch3_rice_field'
   | 'ch3_library_open'
+  | 'ch4_repair'
+  | 'ch4_courtyard'
+  | 'ch4_school'
+  | 'ch4_verandah'
+  | 'ch4_example'
+  | 'ch4_crisis'
+  | 'ch4_wedding'
+  | 'ch4_dawn'
   | 'default';
 
 export class ProceduralAudio {
@@ -172,11 +180,13 @@ export class ProceduralAudio {
     const riverLvl =
       this.mode === 'ch1_ghat' || this.mode === 'ch1_ghat_night'
         ? 0.24
+        : this.mode === 'ch4_dawn'
+        ? 0.22
         : this.mode === 'ch1_erosion'
         ? 0.2
         : this.mode === 'ch1_courtyard'
         ? 0.06
-        : this.mode.startsWith('ch2_') || this.mode.startsWith('ch3_')
+        : this.mode.startsWith('ch2_') || this.mode.startsWith('ch3_') || this.mode.startsWith('ch4_')
         ? 0.025
         : 0.16;
 
@@ -185,10 +195,16 @@ export class ProceduralAudio {
         ? 0.22
         : this.mode === 'ch1_collapse'
         ? 0.26
-        : this.mode === 'ch1_ghat' || this.mode === 'ch2_camp_dawn' || this.mode === 'ch3_rice_field'
+        : this.mode === 'ch1_ghat' ||
+          this.mode === 'ch2_camp_dawn' ||
+          this.mode === 'ch3_rice_field' ||
+          this.mode === 'ch4_dawn'
         ? 0.09
-        : this.mode === 'ch2_bazaar' || this.mode === 'ch3_library_open'
-        ? 0.1
+        : this.mode === 'ch2_bazaar' ||
+          this.mode === 'ch3_library_open' ||
+          this.mode === 'ch4_wedding' ||
+          this.mode === 'ch4_repair'
+        ? 0.08
         : 0.05;
 
     const rainLvl = isRain ? 0.34 : this.mode === 'ch1_ghat_night' ? 0.06 : 0.0;
@@ -243,7 +259,12 @@ export class ProceduralAudio {
         this.mode === 'ch2_camp_dawn' ||
         this.mode === 'ch3_library' ||
         this.mode === 'ch3_rice_field' ||
-        this.mode === 'ch3_library_open';
+        this.mode === 'ch3_library_open' ||
+        this.mode === 'ch4_courtyard' ||
+        this.mode === 'ch4_school' ||
+        this.mode === 'ch4_example' ||
+        this.mode === 'ch4_wedding' ||
+        this.mode === 'ch4_dawn';
       if (daytime && this.enabled && this.ctx && this.master && this.ctx.state === 'running') {
         const now = this.ctx.currentTime;
         const f0 = 2100 + Math.random() * 900;
@@ -272,7 +293,10 @@ export class ProceduralAudio {
         this.mode === 'ch1_courtyard' ||
         this.mode === 'ch1_ghat_night' ||
         this.mode === 'ch2_tea_stall' ||
-        this.mode === 'ch3_library_night';
+        this.mode === 'ch3_library_night' ||
+        this.mode === 'ch4_repair' ||
+        this.mode === 'ch4_verandah' ||
+        this.mode === 'ch4_crisis';
       if (evening && this.enabled && this.ctx && this.master && this.ctx.state === 'running') {
         const now = this.ctx.currentTime;
         const base = 3900 + Math.random() * 420;

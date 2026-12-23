@@ -210,7 +210,11 @@ export function advanceLine(state: GameState): StepResult {
 }
 
 export function chooseOption(state: GameState, option: ChoiceOption): StepResult {
-  const applied = applyEffect(state, option.effects);
+  const withPersuasion: GameState =
+    option.persuasionKey && !state.persuasionUsed.includes(option.persuasionKey)
+      ? { ...state, persuasionUsed: [...state.persuasionUsed, option.persuasionKey] }
+      : state;
+  const applied = applyEffect(withPersuasion, option.effects);
   const result = navigateToNode(applied.state, option.goto);
   return {
     ...result,
@@ -220,12 +224,39 @@ export function chooseOption(state: GameState, option: ChoiceOption): StepResult
 
 export function jumpToChapter(state: GameState, chapter: ChapterNumber): StepResult {
   const meta = CHAPTER_META[chapter];
-  const baseState: GameState = {
-    ...state,
-    chapter,
-    nodeId: meta.startNode,
-    countdownDays: chapter === 4 ? null : state.countdownDays,
-  };
+  const baseState: GameState =
+    chapter === 4
+      ? {
+          ...state,
+          chapter,
+          nodeId: meta.startNode,
+          vars: {
+            ...state.vars,
+            R: 0,
+            F: -1,
+          },
+          flags: {
+            ...state.flags,
+            RINA_CAMERA_OFF: false,
+            RINA_PRIVACY: false,
+            RINA_PRESSURE: false,
+            RINA_PRIVACY_VIOLATED: false,
+            CH4_COUNTDOWN_EXPIRED: false,
+            EXAMPLE_UNLOCKED: false,
+            HELPLINE_USED: false,
+            EXAMPLE_FAMILY_VISITED: false,
+            HEADMASTER_ALLY: false,
+            TEACHER_ALLY: false,
+            SHAME_FLAG: false,
+          },
+          persuasionUsed: [],
+          countdownDays: null,
+        }
+      : {
+          ...state,
+          chapter,
+          nodeId: meta.startNode,
+        };
   const result = navigateToNode(baseState, meta.startNode);
   return {
     ...result,

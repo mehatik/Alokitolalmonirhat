@@ -45,9 +45,13 @@ export function createDefaultFlags(): Record<FlagKey, boolean> {
     HABIB_VISIT: false,
     JALIL_TALKED: false,
     EXAMPLE_FAMILY_VISITED: false,
+    EXAMPLE_UNLOCKED: false,
     HELPLINE_USED: false,
     RINA_CAMERA_OFF: false,
     RINA_PRIVACY: false,
+    RINA_PRESSURE: false,
+    RINA_PRIVACY_VIOLATED: false,
+    CH4_COUNTDOWN_EXPIRED: false,
     HEADMASTER_ALLY: false,
     TEACHER_ALLY: false,
     SHAME_FLAG: false,
@@ -157,6 +161,9 @@ export function evaluateCondition(
   }
   if (condition.minInterviewsDone !== undefined) {
     if (state.interviewsDone.length < condition.minInterviewsDone) return false;
+  }
+  if (condition.minPersuasionUsed !== undefined) {
+    if (state.persuasionUsed.length < condition.minPersuasionUsed) return false;
   }
   if (condition.endingIn && condition.endingIn.length > 0) {
     const chEndings = Object.values(state.chapterEndings).map((e) => e?.endingId);
@@ -303,9 +310,25 @@ export function buildCh5ClipCatalog(state: GameState): FootageClip[] {
       sensitive: true,
       speakerKey: 'rina',
       lockedReason:
-        state.vars.R >= 4 && state.flags.RINA_CAMERA_OFF
+        state.vars.R >= 4 && state.flags.RINA_CAMERA_OFF && !state.flags.RINA_PRIVACY_VIOLATED
           ? undefined
+          : state.flags.RINA_PRIVACY_VIOLATED
+          ? 'অধ্যায় ৪-এ রিনার গোপনীয়তা ভঙ্গ হওয়ায় সম্মতি নেই'
           : 'R >= 4 এবং RINA_CAMERA_OFF প্রয়োজন (অধ্যায় ৪)',
+    },
+    {
+      id: 'k4_violation',
+      chapter: 4,
+      label: 'ক৪-ক্ষতি · রিনার অনুমতিহীন ফুটেজ',
+      description: 'গোপনীয়তার প্রতিশ্রুতি ভঙ্গ করে ধারণ/প্রকাশিত ফুটেজ (ব্যবহার করলে CI কমবে)।',
+      consentState: 'red',
+      requiresBlur: true,
+      blurred: existingMap.get('k4_violation')?.blurred ?? false,
+      sensitive: true,
+      speakerKey: 'rina',
+      lockedReason: state.flags.RINA_PRIVACY_VIOLATED
+        ? undefined
+        : 'অধ্যায় ৪.৫-এ সম্মতি অক্ষত রাখা হয়েছে',
     },
     {
       id: 'k4_g',
