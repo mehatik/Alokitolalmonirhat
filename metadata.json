@@ -1,0 +1,6 @@
+{
+  "name": "আলোকিত — লালমনিরহাটের জাগরণ",
+  "description": "তিস্তার পাড় থেকে সবুজ স্বপ্ন — লালমনিরহাটের একটি বাস্তব অরাজনৈতিক সামাজিক আন্দোলনকে ঘিরে তৈরি ইন্টারঅ্যাক্টিভ ৩ডি ডকুমেন্টারি গেম।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+:root {
+  --bg-deep: #0b1814;
+  --bg-surface: rgba(12, 27, 22, 0.92);
+  --bg-surface-solid: #0e221b;
+  --bg-forest: #145334;
+  --bg-forest-dark: #0e3b25;
+  --accent-lantern: #f2b84b;
+  --accent-marigold: #e88d2a;
+  --accent-consent-green: #3cb371;
+  --accent-consent-amber: #eab308;
+  --accent-consent-red: #dc4c4c;
+  --text-primary: #f7f3e9;
+  --text-secondary: #c2d1c8;
+  --text-muted: #8ea398;
+  --border-subtle: rgba(247, 243, 233, 0.14);
+  --border-strong: rgba(242, 184, 75, 0.42);
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+.webgl-mount {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  touch-action: none;
+  overscroll-behavior: none;
+  z-index: 0;
+}
+
+.webgl-mount canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
