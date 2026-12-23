@@ -16,17 +16,23 @@ export const EditingSuiteModal: React.FC<EditingSuiteModalProps> = ({
 }) => {
   const initialCatalog = useMemo(() => buildCh5ClipCatalog(gameState), [gameState]);
   const [clips, setClips] = useState<FootageClip[]>(initialCatalog);
-  const [selectedIds, setSelectedIds] = useState<string[]>(
-    gameState.selectedClipIds.length > 0
-      ? gameState.selectedClipIds
-      : initialCatalog.filter((c) => !c.lockedReason && c.consentState === 'green').slice(0, 4).map((c) => c.id)
-  );
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const declined = new Set(gameState.declinedClipIds);
+    const locked = new Set(initialCatalog.filter((c) => Boolean(c.lockedReason)).map((c) => c.id));
+    if (gameState.selectedClipIds.length > 0) {
+      return gameState.selectedClipIds.filter((id) => !declined.has(id) && !locked.has(id));
+    }
+    return initialCatalog
+      .filter((c) => !c.lockedReason && !declined.has(c.id) && c.consentState === 'green')
+      .slice(0, 4)
+      .map((c) => c.id);
+  });
   const [tone, setTone] = useState<DocumentaryTone>(gameState.filmTone);
 
   const ci = computeConsentIntegrity(clips, selectedIds, gameState.declinedClipIds);
 
   const toggleClip = (clip: FootageClip) => {
-    if (clip.lockedReason) return;
+    if (clip.lockedReason || gameState.declinedClipIds.includes(clip.id)) return;
     if (selectedIds.includes(clip.id)) {
       setSelectedIds(selectedIds.filter((id) => id !== clip.id));
     } else if (selectedIds.length < 8) {

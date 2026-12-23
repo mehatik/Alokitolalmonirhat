@@ -49,20 +49,29 @@ export function createSurfaceMaterial(
     t.repeat.set(rx, ry);
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
+    t.userData = { ...t.userData, cloned: true };
     t.needsUpdate = true;
   });
+
+  const baseNormalScale = options.normalScale ?? 0.65;
+  const baseRoughness = options.roughness ?? 1.0;
 
   const mat = new THREE.MeshStandardMaterial({
     color: options.color ?? 0xffffff,
     map,
     normalMap,
-    normalScale: new THREE.Vector2(options.normalScale ?? 0.65, options.normalScale ?? 0.65),
+    normalScale: new THREE.Vector2(baseNormalScale, baseNormalScale),
     roughnessMap,
     aoMap,
     aoMapIntensity: 0.7,
-    roughness: options.roughness ?? 1.0,
+    roughness: baseRoughness,
     metalness: options.metalness ?? 0.0,
   });
+  mat.userData = {
+    ...mat.userData,
+    baseNormalScale,
+    baseRoughness,
+  };
 
   if (options.fresnel || options.sssStrength) {
     applyFresnelAndSSS(mat, {
@@ -350,20 +359,42 @@ export function buildVillageTree(
     tag: 'leaf',
   });
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.28 * scale, 2.2 * scale, 7), trunkMat);
-  trunk.position.y = 1.1 * scale;
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14 * scale, 0.24 * scale, 2.35 * scale, 8),
+    trunkMat
+  );
+  trunk.position.y = 1.15 * scale;
   trunk.castShadow = castShadow;
   g.add(trunk);
 
-  const offsets: Array<[number, number, number, number]> = [
-    [0, 2.7, 0, 1.35],
-    [-0.65, 2.35, 0.4, 0.9],
-    [0.65, 2.4, -0.35, 0.95],
-    [0.15, 3.25, 0.15, 0.82],
+  // Subtle branching limbs
+  const limbGeo = new THREE.CylinderGeometry(0.055 * scale, 0.095 * scale, 1.1 * scale, 6);
+  [
+    [-0.36, 2.05, 0.14, 0.55, 0.15],
+    [0.38, 2.1, -0.18, -0.58, -0.12],
+  ].forEach(([lx, ly, lz, rz, rx]) => {
+    const limb = new THREE.Mesh(limbGeo, trunkMat);
+    limb.position.set(lx * scale, ly * scale, lz * scale);
+    limb.rotation.set(rx, 0, rz);
+    g.add(limb);
+  });
+
+  // Layered smooth organic canopy clusters (replaces harsh faceted icosahedrons)
+  const leafDark = leafMat.clone();
+  leafDark.color.setHex(0x28542e);
+  const offsets: Array<[number, number, number, number, number, boolean]> = [
+    [0, 2.85, 0, 1.25, 0.85, false],
+    [-0.78, 2.45, 0.35, 0.92, 0.72, true],
+    [0.82, 2.52, -0.28, 0.96, 0.74, false],
+    [-0.25, 2.4, -0.62, 0.88, 0.68, true],
+    [0.24, 2.38, 0.62, 0.82, 0.66, true],
+    [0.12, 3.35, 0.12, 0.86, 0.68, false],
   ];
-  for (const [ox, oy, oz, r] of offsets) {
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r * scale, 0), leafMat);
+  const crownGeo = new THREE.DodecahedronGeometry(1, 1);
+  for (const [ox, oy, oz, r, sy, dark] of offsets) {
+    const crown = new THREE.Mesh(crownGeo, dark ? leafDark : leafMat);
     crown.position.set(ox * scale, oy * scale, oz * scale);
+    crown.scale.set(r * scale, r * sy * scale, r * 0.92 * scale);
     crown.castShadow = castShadow;
     g.add(crown);
   }
@@ -396,8 +427,8 @@ export function buildMarigoldGarland(
 }
 
 /**
- * TECHNIQUES 07 & 08: Teesta River with Planar Reflection (Reflector)
- * + animated Voronoi/tileable water caustics on the riverbed below.
+ * TECHNIQUES 07 & 08: Authentic silty Teesta River with Planar Reflection (Reflector)
+ * + animated Voronoi/tileable water caustics on the muddy-sandy riverbed below.
  */
 export function buildTeestaRiver(
   tex: ProceduralTextureBank,
@@ -410,15 +441,16 @@ export function buildTeestaRiver(
   const group = new THREE.Group();
   group.name = 'teesta_river';
 
-  // Underwater sandy riverbed
-  const bedMat = createSurfaceMaterial(tex.sand, { repeat: [6, 4], color: 0x615d4c, roughness: 0.95 });
+  // Underwater silty riverbed
+  const bedMat = createSurfaceMaterial(tex.sand, { repeat: [8, 5], color: 0x524c3e, roughness: 0.96 });
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), bedMat);
   bed.rotation.x = -Math.PI / 2;
   bed.position.y = yLevel - 0.95;
   group.add(bed);
 
-  // Technique 08: Water Caustics plane above riverbed
+  // Technique 08: Subtle water caustics plane above riverbed
   const causticMat = createWaterCausticsMaterial(tex.causticMap, tier === 'high' && !isSoftwareGl);
+  causticMat.uniforms.uIntensity.value = 0.22;
   const causticMesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), causticMat);
   causticMesh.rotation.x = -Math.PI / 2;
   causticMesh.position.y = yLevel - 0.42;
@@ -434,24 +466,31 @@ export function buildTeestaRiver(
       clipBias: 0.003,
       textureWidth: rw,
       textureHeight: rh,
-      color: 0x5c8491,
+      color: 0x5b6457,
     });
     reflector.rotation.x = -Math.PI / 2;
     reflector.position.y = yLevel - 0.02;
     group.add(reflector);
   }
 
-  // Water surface overlay with gentle tint & ripple shimmer
+  // Authentic silty olive-brown-grey Teesta surface (NO bright artificial blue!)
+  const rippleNormal = tex.sand.normalMap.clone();
+  rippleNormal.wrapS = THREE.RepeatWrapping;
+  rippleNormal.wrapT = THREE.RepeatWrapping;
+  rippleNormal.repeat.set(9, 5);
+  rippleNormal.userData = { cloned: true };
+  rippleNormal.needsUpdate = true;
+
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x2c6473,
-    roughness: 0.16,
-    metalness: 0.22,
+    color: 0x4b5c52,
+    roughness: 0.19,
+    metalness: 0.18,
     transparent: true,
-    opacity: reflector ? 0.56 : 0.88,
-    normalMap: tex.sand.normalMap,
-    normalScale: new THREE.Vector2(0.18, 0.18),
+    opacity: reflector ? 0.62 : 0.9,
+    normalMap: rippleNormal,
+    normalScale: new THREE.Vector2(0.28, 0.24),
   });
-  waterMat.normalMap!.repeat.set(6, 4);
+  waterMat.userData = { baseNormalScale: 0.26, baseRoughness: 0.19 };
 
   const surfaceMesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), waterMat);
   surfaceMesh.rotation.x = -Math.PI / 2;
@@ -471,24 +510,24 @@ export function buildTeestaRiver(
         causticMat.uniforms.uUseVoronoi.value = curTier === 'high' && !isSoftwareGl ? 1.0 : 0.0;
       }
       if (waterMat.normalMap) {
-        waterMat.normalMap.offset.x = (time * 0.03) % 1;
-        waterMat.normalMap.offset.y = (time * 0.015) % 1;
+        waterMat.normalMap.offset.x = (time * 0.042) % 1;
+        waterMat.normalMap.offset.y = (time * 0.014 + Math.sin(time * 0.35) * 0.012) % 1;
       }
       if (reflector) {
         const active = reflectionOn && curTier !== 'low';
-        // On mobile/medium, throttle reflection visibly by toggling every 2nd frame
         if (curTier === 'medium' && active) {
           reflector.visible = frameIdx % 2 === 0 || reflector.visible;
         } else {
           reflector.visible = active;
         }
-        waterMat.opacity = active ? 0.54 : 0.88;
+        waterMat.opacity = active ? 0.6 : 0.9;
       }
     },
     dispose: () => {
       if (reflector) {
         reflector.dispose?.();
       }
+      rippleNormal.dispose();
       bed.geometry.dispose();
       bedMat.dispose();
       causticMesh.geometry.dispose();

@@ -5,7 +5,12 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const base =
+    process.env.VITE_BASE ??
+    (process.env.GITHUB_PAGES === 'true' ? '/Alokitolalmonirhat/' : '/');
+
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),

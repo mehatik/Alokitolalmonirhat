@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Clock, Play, Square, Volume2 } from 'lucide-react';
 import type { ChoiceOption, GameState, StoryNode } from '../game/types';
 import type { VoiceStatus } from '../engine/voiceOver';
@@ -22,6 +22,7 @@ interface DialogueDockProps {
   onNextChapter: () => void;
   onOpenCredits: () => void;
   onRestartChapter: () => void;
+  hasPendingEpilogue?: boolean;
 }
 
 export const DialogueDock: React.FC<DialogueDockProps> = ({
@@ -42,9 +43,15 @@ export const DialogueDock: React.FC<DialogueDockProps> = ({
   onNextChapter,
   onOpenCredits,
   onRestartChapter,
+  hasPendingEpilogue = false,
 }) => {
   const [typedCount, setTypedCount] = useState(node.text.length);
   const [dilemmaLeft, setDilemmaLeft] = useState<number>(node.dilemmaSeconds ?? 6);
+  const onChooseRef = useRef(onChoose);
+  const dilemmaFiredRef = useRef(false);
+  useEffect(() => {
+    onChooseRef.current = onChoose;
+  }, [onChoose]);
 
   // Typewriter text (respects reduceMotion; tap completes instantly)
   useEffect(() => {
@@ -67,23 +74,27 @@ export const DialogueDock: React.FC<DialogueDockProps> = ({
     return () => window.clearInterval(timer);
   }, [node.id, node.text, reduceMotion]);
 
-  // 6-second Dilemma countdown (Ch1.4)
+  // 6-second Dilemma countdown (Ch1.4) — ref-guarded so unrelated HUD updates never reset the clock
   useEffect(() => {
     if (node.type !== 'dilemma' || !node.dilemmaSeconds) return;
+    dilemmaFiredRef.current = false;
     setDilemmaLeft(node.dilemmaSeconds);
     const start = Date.now();
     const total = node.dilemmaSeconds * 1000;
     const timer = window.setInterval(() => {
       const rem = Math.max(0, (total - (Date.now() - start)) / 1000);
       setDilemmaLeft(rem);
-      if (rem <= 0) {
+      if (rem <= 0 && !dilemmaFiredRef.current) {
+        dilemmaFiredRef.current = true;
         window.clearInterval(timer);
-        const fallback = node.choices?.find((c) => c.id === node.dilemmaDefaultChoiceId) ?? node.choices?.[node.choices.length - 1];
-        if (fallback) onChoose(fallback);
+        const fallback =
+          node.choices?.find((c) => c.id === node.dilemmaDefaultChoiceId) ??
+          node.choices?.[node.choices.length - 1];
+        if (fallback) onChooseRef.current(fallback);
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [node.id, node.type, node.dilemmaSeconds, node.dilemmaDefaultChoiceId, node.choices, onChoose]);
+  }, [node.id, node.type, node.dilemmaSeconds, node.dilemmaDefaultChoiceId, node.choices]);
 
   const isTyping = typedCount < node.text.length;
   const shownText = isTyping ? node.text.slice(0, typedCount) : node.text;
@@ -339,6 +350,15 @@ export const DialogueDock: React.FC<DialogueDockProps> = ({
                   className="min-h-[48px] px-6 py-2.5 rounded-lg bg-[#f2b84b] text-[#0c1b16] font-bold text-sm sm:text-base cursor-pointer hover:bg-[#ffd070]"
                 >
                   উপসংহার ও ক্রেডিট দেখুন
+                </button>
+              ) : hasPendingEpilogue ? (
+                <button
+                  type="button"
+                  onClick={onAdvance}
+                  className="min-h-[48px] px-6 py-2.5 rounded-lg bg-[#f2b84b] text-[#0c1b16] font-bold text-sm sm:text-base inline-flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#ffd070]"
+                >
+                  <span>সমাপনী বার্তা দেখুন</span>
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (
                 <button

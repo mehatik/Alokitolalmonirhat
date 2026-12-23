@@ -66,11 +66,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           }}
         >
           {/* Corner framing guides */}
-          <div className="absolute top-16 left-5 w-7 h-7 border-t-2 border-l-2 border-[#f7f3e9]/75" />
-          <div className="absolute top-16 right-5 w-7 h-7 border-t-2 border-r-2 border-[#f7f3e9]/75" />
+          <div className="absolute top-28 sm:top-16 left-5 w-7 h-7 border-t-2 border-l-2 border-[#f7f3e9]/75" />
+          <div className="absolute top-28 sm:top-16 right-5 w-7 h-7 border-t-2 border-r-2 border-[#f7f3e9]/75" />
           <div className="absolute bottom-52 left-5 w-7 h-7 border-b-2 border-l-2 border-[#f7f3e9]/75" />
           <div className="absolute bottom-52 right-5 w-7 h-7 border-b-2 border-r-2 border-[#f7f3e9]/75" />
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 bg-[#0c1b16]/90 px-3 py-1 rounded text-xs font-semibold text-[#f7f3e9] flex items-center gap-2 border border-[#dc4c4c]/60">
+          <div className="absolute top-28 sm:top-16 left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#0c1b16]/90 px-3 py-1 rounded text-xs font-semibold text-[#f7f3e9] flex items-center gap-2 border border-[#dc4c4c]/60">
             <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#dc4c4c]" />
             <span>REC</span>
             <span aria-hidden="true">·</span>
@@ -173,7 +173,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             type="button"
             onClick={onOpenSupport}
             aria-label="সহায়তা ও তথ্য"
-            className="min-w-[44px] min-h-[44px] rounded-lg bg-[#0e221b]/95 border border-[#f7f3e9]/20 text-[#f7f3e9] inline-flex items-center justify-center hover:border-[#f2b84b] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#f2b84b] hidden sm:inline-flex"
+            className="min-w-[44px] min-h-[44px] rounded-lg bg-[#0e221b]/95 border border-[#f7f3e9]/20 text-[#f7f3e9] hidden sm:inline-flex items-center justify-center hover:border-[#f2b84b] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#f2b84b]"
           >
             <ShieldAlert className="w-4 h-4" />
           </button>
@@ -190,7 +190,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       </div>
 
       {/* Floating Toasts */}
-      <div className="fixed top-20 right-4 flex flex-col gap-1.5 items-end pointer-events-none z-20">
+      <div className="fixed top-36 sm:top-20 right-4 flex flex-col gap-1.5 items-end pointer-events-none z-20 max-w-[90vw]">
         {toasts.map((t) => (
           <div
             key={t.id}

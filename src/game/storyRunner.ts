@@ -302,7 +302,9 @@ export function updateEditingSelection(
   clips: GameState['clips'],
   filmTone: DocumentaryTone
 ): GameState {
-  const trimmed = selectedClipIds.slice(0, 8);
+  const trimmed = selectedClipIds
+    .filter((id) => !state.declinedClipIds.includes(id))
+    .slice(0, 8);
   const ci = computeConsentIntegrity(clips, trimmed, state.declinedClipIds);
   return {
     ...state,

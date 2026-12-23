@@ -205,3 +205,188 @@ test('voice-over strips stage directions and matches character profiles', () => 
   assert.ok(elder.pitch < tania.pitch);
   assert.ok(elder.rate < tania.rate);
 });
+
+test('declined clips stay strictly locked in catalog and cannot be re-selected', () => {
+  const s0 = createInitialGameState();
+  const edited = updateEditingSelection(
+    s0,
+    ['k1_a', 'k3_a'],
+    buildCh5ClipCatalog(s0),
+    'honest'
+  );
+  const afterDecline = applyConsentRoundDecision(edited, 'k3_a', false);
+  const catalog = buildCh5ClipCatalog(afterDecline);
+  const declinedClip = catalog.find((c) => c.id === 'k3_a')!;
+  assert.equal(declinedClip.consentState, 'red');
+  assert.ok(declinedClip.lockedReason);
+
+  const reEdited = updateEditingSelection(
+    afterDecline,
+    ['k1_a', 'k3_a'],
+    catalog,
+    'honest'
+  );
+  assert.deepEqual(reEdited.selectedClipIds, ['k1_a']);
+  assert.equal(reEdited.vars.CI, 1);
+});
+
+test('ch1 full path reaches PROMISE_SCREEN epilogue after open_door ending', () => {
+  let s = createInitialGameState();
+  s = advanceLine(s).state; // ch1_1_mahfuz
+  s = chooseOption(s, getNodeById('ch1_1_mahfuz')!.choices![0]).state; // ch1_1_after_a (T=2, cameraOff)
+  s = advanceLine(s).state; // ch1_1_promise
+  s = chooseOption(s, getNodeById('ch1_1_promise')!.choices![0]).state; // PROMISE_SCREEN=true, T=3
+  assert.equal(s.flags.PROMISE_SCREEN, true);
+  assert.equal(s.vars.T, 3);
+
+  // Reach ending with T=6
+  s = { ...s, vars: { ...s.vars, T: 6 }, nodeId: 'ch1_5_route' };
+  s = advanceLine(s).state;
+  assert.equal(s.nodeId, 'ch1_5_end_open');
+
+  // Ending chains cleanly to ch1_5_promise_check when PROMISE_SCREEN is true
+  s = advanceLine(s).state;
+  assert.equal(s.nodeId, 'ch1_5_promise_check');
+  assert.equal(getNodeById(s.nodeId)?.nextChapter, 2);
+
+  // Advancing from promise epilogue transitions cleanly to Chapter 2
+  const toCh2 = advanceLine(s);
+  assert.equal(toCh2.state.chapter, 2);
+});
+
+test('ch2 continuity, privacy choices, and all endings transition cleanly to ch3', () => {
+  // 1. Open door Ch1 ending grants +1 Sohel Trust bonus at Ch2 start
+  let s = createInitialGameState();
+  s.chapterEndings[1] = { endingId: 'open_door', title: 'খোলা দরজা' };
+  s.flags.SEED_BETTING = true;
+  s = jumpToChapter(s, 2).state;
+  assert.equal(s.nodeId, 'ch2_1_start');
+  s = advanceLine(s).state;
+  assert.equal(s.nodeId, 'ch2_1_open_bonus');
+  assert.equal(s.vars.S, 1);
+
+  // 2. Join volunteers & gently approach Rafiq
+  s = advanceLine(s).state; // ch2_1_shirin
+  s = chooseOption(s, getNodeById('ch2_1_shirin')!.choices![0]).state; // join
+  s = advanceLine(s).state; // ch2_2_bazaar
+  s = advanceLine(s).state; // ch2_2_jalil
+  s = chooseOption(s, getNodeById('ch2_2_jalil')!.choices![1]).state; // gentle Jalil
+  assert.equal(s.flags.JALIL_TALKED, true);
+  s = advanceLine(s).state; // ch2_2_rafiq_check (SEED_BETTING is true!)
+  assert.equal(s.nodeId, 'ch2_2_rafiq_check');
+  s = chooseOption(s, getNodeById('ch2_2_rafiq_check')!.choices![0]).state; // approach Rafiq
+  assert.equal(s.flags.RAFIQ_APPROACHED, true);
+
+  // 3. Tea stall confession & privacy
+  s = advanceLine(s).state; // ch2_3_tea_stall
+  s = chooseOption(s, getNodeById('ch2_3_tea_stall')!.choices![2]).state; // consent -> SOHEL_PRIVACY
+  assert.equal(s.flags.SOHEL_PRIVACY, true);
+  s = advanceLine(s).state; // ch2_3_confess_1
+  s = advanceLine(s).state; // ch2_3_partial_open (S=2 < 3)
+  s = chooseOption(s, getNodeById('ch2_3_partial_open')!.choices![0]).state; // S+2 -> ch2_3_confess_2
+  assert.equal(s.flags.SOHEL_CONFESSED, true);
+  s = chooseOption(s, getNodeById('ch2_3_confess_2')!.choices![0]).state; // support S+2
+  s = advanceLine(s).state; // ch2_4_school
+  s = advanceLine(s).state; // ch2_4_boy
+  s = advanceLine(s).state; // ch2_4_camera_choice
+
+  // 4. School privacy: film all flags amber clip requiring blur
+  s = chooseOption(s, getNodeById('ch2_4_camera_choice')!.choices![1]).state;
+  assert.equal(s.clips.find((c) => c.id === 'k2_a')?.requiresBlur, true);
+  assert.equal(s.nodeId, 'ch2_4_rafiq_check');
+  assert.equal(s.flags.RAFIQ_RESOLVED, true);
+
+  // 5. Sohel mother voice-only consent keeps privacy and adds amber k2_g
+  s = advanceLine(s).state; // ch2_5_check
+  s = advanceLine(s).state; // ch2_5_dilemma
+  s = chooseOption(s, getNodeById('ch2_5_dilemma')!.choices![1]).state; // voice only
+  assert.equal(s.flags.MOTHER_MET, true);
+  assert.equal(s.flags.SOHEL_PRIVACY, true);
+  assert.equal(s.clips.find((c) => c.id === 'k2_g')?.consentState, 'amber');
+
+  // 6. Because we filmed minors (T -1), final T=5 < 6 routes accurately to quiet_respect (and transitions to Ch3)
+  s = advanceLine(s).state; // ch2_6_route
+  s = advanceLine(s).state; // ending node
+  assert.equal(s.nodeId, 'ch2_6_end_respect');
+  assert.equal(getNodeById(s.nodeId)?.nextChapter, 3);
+});
+
+test('ch3 conditional Rafiq/Sohel repair, 2-of-3 tasks, TANIA_PRIVACY, all 4 endings, and Ch4/Ch5 continuity', () => {
+  // 1. Entering Ch3 with RAFIQ_RESOLVED and S=2 triggers Rafiq welcome AND Sohel trust-repair beat
+  let s = createInitialGameState();
+  s.flags.RAFIQ_RESOLVED = true;
+  s.vars.S = 2;
+  s = jumpToChapter(s, 3).state;
+  assert.equal(s.nodeId, 'ch3_1_start');
+  s = advanceLine(s).state; // ch3_1_minhaj
+  s = advanceLine(s).state; // ch3_1_rafiq_check
+  assert.equal(s.nodeId, 'ch3_1_rafiq_check');
+  s = advanceLine(s).state; // ch3_1_sohel_repair_check (S=2 <= 2)
+  assert.equal(s.nodeId, 'ch3_1_sohel_repair_check');
+
+  // Apologize repairs S (+3 -> 5) and opens 3.2 token allocation
+  s = chooseOption(s, getNodeById('ch3_1_sohel_repair_check')!.choices![0]).state;
+  assert.equal(s.vars.S, 5);
+  assert.equal(s.nodeId, 'ch3_2_allocate');
+
+  // 2. Spend 2 tokens (task_shelves + task_books) -> L=6
+  const allocNode = getNodeById('ch3_2_allocate')!;
+  s = toggleAllocationTask(s, allocNode, 'task_shelves');
+  s = toggleAllocationTask(s, allocNode, 'task_books');
+  s = confirmAllocation(s, allocNode).state;
+  assert.equal(s.nodeId, 'ch3_3_tania');
+  assert.equal(s.vars.L, 6);
+
+  // 3. Hand science book -> TN +3, advance to 3.4 night lantern
+  s = chooseOption(s, getNodeById('ch3_3_tania')!.choices![2]).state;
+  assert.equal(s.vars.TN, 3);
+  s = advanceLine(s).state; // ch3_4_lantern
+  s = advanceLine(s).state; // ch3_4_mother
+
+  // 4. Choose "Do both with family consent" -> sets TANIA_PRIVACY, TANIA_SCHOLAR, amber k3_b requiring blur
+  s = chooseOption(s, getNodeById('ch3_4_mother')!.choices![2]).state;
+  assert.equal(s.flags.TANIA_PRIVACY, true);
+  assert.equal(s.flags.TANIA_SCHOLAR, true);
+  const k3b = s.clips.find((c) => c.id === 'k3_b');
+  assert.ok(k3b);
+  assert.equal(k3b!.consentState, 'amber');
+  assert.equal(k3b!.requiresBlur, true);
+
+  // 5. Advance to 3.5 harvest conflict -> offer practical help -> FATHER_AGREED + ch3_5_laugh -> ch3_5_habib -> ch3_6_opening -> ending 1 (lamp_lit)
+  s = advanceLine(s).state; // ch3_5_harvest
+  s = chooseOption(s, getNodeById('ch3_5_harvest')!.choices![1]).state;
+  assert.equal(s.flags.FATHER_AGREED, true);
+  assert.equal(s.nodeId, 'ch3_5_laugh');
+  s = advanceLine(s).state; // ch3_5_habib
+  assert.equal(s.nodeId, 'ch3_5_habib');
+  s = chooseOption(s, getNodeById('ch3_5_habib')!.choices![0]).state;
+  assert.equal(s.flags.HABIB_VISIT, true);
+  assert.equal(s.nodeId, 'ch3_6_opening');
+
+  // Opening routes to Ending 1 (lamp_lit, TN >= 6 and L >= 5) and transitions to Ch4
+  s = advanceLine(s).state;
+  assert.equal(s.nodeId, 'ch3_6_end_lamp');
+  assert.equal(s.chapterEndings[3]?.endingId, 'lamp_lit');
+  assert.equal(getNodeById(s.nodeId)?.nextChapter, 4);
+
+  // 6. Ch4 & Ch5 continuity check: TN < 0 routes to ch4_0_entry; TN >= 0 skips to ch4_1_start; k3_b appears in Ch5 catalog
+  const catalog = buildCh5ClipCatalog(s);
+  assert.ok(catalog.some((c) => c.id === 'k3_b' && c.requiresBlur));
+
+  const toCh4Good = jumpToChapter(s, 4).state;
+  assert.equal(toCh4Good.nodeId, 'ch4_1_rina');
+
+  const negTaniaState = { ...s, vars: { ...s.vars, TN: -1 } };
+  const toCh4Repair = jumpToChapter(negTaniaState, 4).state;
+  assert.equal(toCh4Repair.nodeId, 'ch4_0_entry');
+
+  // Verify remaining Ch3 endings route cleanly from ch3_6_opening
+  const flameState = advanceLine({ ...s, nodeId: 'ch3_6_opening', vars: { ...s.vars, TN: 4, L: 2 } }).state;
+  assert.equal(flameState.nodeId, 'ch3_6_end_flame');
+
+  const shelfState = advanceLine({ ...s, nodeId: 'ch3_6_opening', vars: { ...s.vars, TN: 1, L: 2 } }).state;
+  assert.equal(shelfState.nodeId, 'ch3_6_end_shelf');
+
+  const emptyState = advanceLine({ ...s, nodeId: 'ch3_6_opening', vars: { ...s.vars, TN: -2, L: 2 } }).state;
+  assert.equal(emptyState.nodeId, 'ch3_6_end_empty');
+});

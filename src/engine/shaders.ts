@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * TECHNIQUES 06, 08, 09, 10 + Procedural Sky Dome
+ * TECHNIQUES 06, 08, 09, 10 + Procedural Atmospheric Sky Dome
  * - 06 Subsurface Scattering: cheap translucency (backlight * thickness) via onBeforeCompile
  * - 08 Water Caustics: animated Voronoi/Worley caustics GLSL on underwater ground/stones
  * - 09 Fresnel Rim Light: pow(1.0 - max(0.0, dot(N, V)), p) via onBeforeCompile
@@ -21,51 +21,97 @@ export interface SkyPreset {
   hemiIntensity: number;
   fogColor: number;
   fogDensity: number;
+  cloudCoverage?: number;
+  cloudDarkness?: number;
+  starVisibility?: number;
   ambientBoost?: number;
 }
 
 export const LIGHTING_PRESETS: Record<string, SkyPreset> = {
   golden_afternoon: {
     name: 'সোনালি বিকেল',
-    topColor: 0x3b76ad,
-    midColor: 0x8bb6d4,
-    horizonColor: 0xf7cf9b,
-    sunDir: [18, 13, -16],
-    sunColor: 0xffe2b3,
-    sunIntensity: 2.35,
-    hemiSky: 0xa2cae6,
-    hemiGround: 0x7d6243,
-    hemiIntensity: 0.95,
-    fogColor: 0xe3c7a3,
-    fogDensity: 0.009,
+    topColor: 0x3f73a3,
+    midColor: 0x9ab7cc,
+    horizonColor: 0xebd0aa,
+    sunDir: [22, 11, -18],
+    sunColor: 0xffe0ad,
+    sunIntensity: 2.55,
+    hemiSky: 0x9fc2de,
+    hemiGround: 0x6f5a3e,
+    hemiIntensity: 0.96,
+    fogColor: 0xdcc4a4,
+    fogDensity: 0.011,
+    cloudCoverage: 0.42,
+    cloudDarkness: 0.08,
+    starVisibility: 0.0,
+  },
+  erosion_golden: {
+    name: 'ভাঙনের সোনালি বিকেল',
+    topColor: 0x34608c,
+    midColor: 0x8ea6ba,
+    horizonColor: 0xf2ba80,
+    sunDir: [-24, 9.5, -15],
+    sunColor: 0xffc882,
+    sunIntensity: 2.65,
+    hemiSky: 0x95b2cc,
+    hemiGround: 0x6b4f34,
+    hemiIntensity: 0.88,
+    fogColor: 0xd9b38c,
+    fogDensity: 0.012,
+    cloudCoverage: 0.5,
+    cloudDarkness: 0.14,
+    starVisibility: 0.0,
   },
   twilight_courtyard: {
     name: 'গোধূলি উঠান',
-    topColor: 0x16243d,
-    midColor: 0x454663,
-    horizonColor: 0xc97b4b,
-    sunDir: [-14, 7, -14],
-    sunColor: 0xffa65c,
-    sunIntensity: 1.15,
-    hemiSky: 0x4d628c,
-    hemiGround: 0x4f3622,
+    topColor: 0x162540,
+    midColor: 0x4b4863,
+    horizonColor: 0xd4804a,
+    sunDir: [-18, 5.5, -16],
+    sunColor: 0xff9e54,
+    sunIntensity: 1.05,
+    hemiSky: 0x52648c,
+    hemiGround: 0x4d3420,
     hemiIntensity: 0.72,
-    fogColor: 0x3b3847,
-    fogDensity: 0.018,
+    fogColor: 0x3d3847,
+    fogDensity: 0.017,
+    cloudCoverage: 0.48,
+    cloudDarkness: 0.25,
+    starVisibility: 0.25,
   },
   rain_night: {
     name: 'বৃষ্টির রাত',
-    topColor: 0x0a131c,
-    midColor: 0x152533,
-    horizonColor: 0x243440,
-    sunDir: [8, 16, 10],
-    sunColor: 0x7da3c7,
+    topColor: 0x091119,
+    midColor: 0x15222e,
+    horizonColor: 0x24333d,
+    sunDir: [10, 18, 12],
+    sunColor: 0x84a6c7,
     sunIntensity: 0.78,
-    hemiSky: 0x2d445c,
+    hemiSky: 0x2f4459,
     hemiGround: 0x1c2020,
-    hemiIntensity: 0.58,
-    fogColor: 0x1a2630,
-    fogDensity: 0.028,
+    hemiIntensity: 0.62,
+    fogColor: 0x1a252d,
+    fogDensity: 0.024,
+    cloudCoverage: 0.92,
+    cloudDarkness: 0.52,
+    starVisibility: 0.0,
+  },
+  after_rain_night: {
+    name: 'বৃষ্টি-পরবর্তী রাতের ঘাট',
+    topColor: 0x0a1728,
+    midColor: 0x1c3147,
+    horizonColor: 0x394f63,
+    sunDir: [16, 15, -14],
+    sunColor: 0xa2bfe0,
+    sunIntensity: 0.96,
+    hemiSky: 0x3b5878,
+    hemiGround: 0x21292e,
+    hemiIntensity: 0.66,
+    fogColor: 0x203140,
+    fogDensity: 0.016,
+    cloudCoverage: 0.36,
+    cloudDarkness: 0.22,
+    starVisibility: 0.65,
   },
   night_bulb: {
     name: 'রাতের চায়ের দোকান',
@@ -80,6 +126,9 @@ export const LIGHTING_PRESETS: Record<string, SkyPreset> = {
     hemiIntensity: 0.55,
     fogColor: 0x161d24,
     fogDensity: 0.022,
+    cloudCoverage: 0.3,
+    cloudDarkness: 0.25,
+    starVisibility: 0.55,
   },
   morning_camp: {
     name: 'সকালের শিবির',
@@ -94,6 +143,94 @@ export const LIGHTING_PRESETS: Record<string, SkyPreset> = {
     hemiIntensity: 0.95,
     fogColor: 0xd4d9cc,
     fogDensity: 0.01,
+    cloudCoverage: 0.34,
+    cloudDarkness: 0.05,
+    starVisibility: 0.0,
+  },
+  morning_camp_haze: {
+    name: 'ভোরের শিবির',
+    topColor: 0x4b77a1,
+    midColor: 0xaec2cf,
+    horizonColor: 0xf2dac0,
+    sunDir: [22, 10.5, -14],
+    sunColor: 0xffe4b8,
+    sunIntensity: 2.1,
+    hemiSky: 0xb6cee0,
+    hemiGround: 0x6d5f4a,
+    hemiIntensity: 0.96,
+    fogColor: 0xd8d3c5,
+    fogDensity: 0.016,
+    cloudCoverage: 0.36,
+    cloudDarkness: 0.06,
+    starVisibility: 0.0,
+  },
+  bazaar_midmorning: {
+    name: 'সকালের বাজার',
+    topColor: 0x2c7ab8,
+    midColor: 0x82b9df,
+    horizonColor: 0xebe6d3,
+    sunDir: [14, 24, 14],
+    sunColor: 0xfff6e0,
+    sunIntensity: 2.55,
+    hemiSky: 0xb4daf7,
+    hemiGround: 0x7b6a4e,
+    hemiIntensity: 0.98,
+    fogColor: 0xdad5c6,
+    fogDensity: 0.009,
+    cloudCoverage: 0.32,
+    cloudDarkness: 0.04,
+    starVisibility: 0.0,
+  },
+  school_morning: {
+    name: 'স্কুলের উঠান',
+    topColor: 0x337db8,
+    midColor: 0x90bede,
+    horizonColor: 0xf0e8d4,
+    sunDir: [18, 20, 12],
+    sunColor: 0xfff3d4,
+    sunIntensity: 2.38,
+    hemiSky: 0xb3d7f2,
+    hemiGround: 0x736348,
+    hemiIntensity: 0.98,
+    fogColor: 0xd8dccf,
+    fogDensity: 0.01,
+    cloudCoverage: 0.3,
+    cloudDarkness: 0.04,
+    starVisibility: 0.0,
+  },
+  afternoon_home: {
+    name: 'সোহেলের বাড়ির বিকেল',
+    topColor: 0x3b6e9e,
+    midColor: 0x98afc4,
+    horizonColor: 0xf2c99b,
+    sunDir: [-20, 11.5, 14],
+    sunColor: 0xffd59c,
+    sunIntensity: 2.35,
+    hemiSky: 0xadc2d6,
+    hemiGround: 0x6e563b,
+    hemiIntensity: 0.92,
+    fogColor: 0xdcc5a9,
+    fogDensity: 0.011,
+    cloudCoverage: 0.38,
+    cloudDarkness: 0.07,
+    starVisibility: 0.0,
+  },
+  dawn_camp: {
+    name: 'শিবিরে ভোর',
+    topColor: 0x2e4e7c,
+    midColor: 0xb08694,
+    horizonColor: 0xf7b988,
+    sunDir: [24, 6.8, -18],
+    sunColor: 0xffbe80,
+    sunIntensity: 1.95,
+    hemiSky: 0xc9a3b5,
+    hemiGround: 0x5c4d3a,
+    hemiIntensity: 0.92,
+    fogColor: 0xdfb8a2,
+    fogDensity: 0.015,
+    cloudCoverage: 0.34,
+    cloudDarkness: 0.08,
+    starVisibility: 0.0,
   },
   warm_library: {
     name: 'লাইব্রেরির লণ্ঠন',
@@ -108,6 +245,60 @@ export const LIGHTING_PRESETS: Record<string, SkyPreset> = {
     hemiIntensity: 0.85,
     fogColor: 0x2b2622,
     fogDensity: 0.016,
+    cloudCoverage: 0.2,
+    cloudDarkness: 0.2,
+    starVisibility: 0.35,
+  },
+  library_morning: {
+    name: 'সকালের লাইব্রেরি',
+    topColor: 0x327bb5,
+    midColor: 0x90bede,
+    horizonColor: 0xf4e3c8,
+    sunDir: [18, 20, 14],
+    sunColor: 0xfff3d4,
+    sunIntensity: 2.38,
+    hemiSky: 0xb1d7f4,
+    hemiGround: 0x736246,
+    hemiIntensity: 0.96,
+    fogColor: 0xd8ddcf,
+    fogDensity: 0.0095,
+    cloudCoverage: 0.3,
+    cloudDarkness: 0.04,
+    starVisibility: 0.0,
+  },
+  library_lantern_night: {
+    name: 'সন্ধ্যার লণ্ঠন পাঠচক্র',
+    topColor: 0x070d18,
+    midColor: 0x101828,
+    horizonColor: 0x261c1d,
+    sunDir: [8, 12, 10],
+    sunColor: 0x5c729c,
+    sunIntensity: 0.16,
+    hemiSky: 0x243452,
+    hemiGround: 0x1d140e,
+    hemiIntensity: 0.18,
+    fogColor: 0x0e1218,
+    fogDensity: 0.024,
+    cloudCoverage: 0.25,
+    cloudDarkness: 0.35,
+    starVisibility: 0.72,
+  },
+  rice_field_morning: {
+    name: 'সোনালি ধানের মাঠ',
+    topColor: 0x2d7ab8,
+    midColor: 0x89bee0,
+    horizonColor: 0xf6deae,
+    sunDir: [24, 15, -14],
+    sunColor: 0xffe6ad,
+    sunIntensity: 2.58,
+    hemiSky: 0xb5dbf7,
+    hemiGround: 0x7c6e3f,
+    hemiIntensity: 0.96,
+    fogColor: 0xdfd8be,
+    fogDensity: 0.0085,
+    cloudCoverage: 0.28,
+    cloudDarkness: 0.04,
+    starVisibility: 0.0,
   },
   marigold_midday: {
     name: 'গাঁদাফুলের দুপুর',
@@ -122,6 +313,9 @@ export const LIGHTING_PRESETS: Record<string, SkyPreset> = {
     hemiIntensity: 0.95,
     fogColor: 0xd8e0cf,
     fogDensity: 0.008,
+    cloudCoverage: 0.3,
+    cloudDarkness: 0.04,
+    starVisibility: 0.0,
   },
   sunrise_embankment: {
     name: 'সূর্যোদয়ের বাঁধ',
@@ -136,6 +330,9 @@ export const LIGHTING_PRESETS: Record<string, SkyPreset> = {
     hemiIntensity: 0.88,
     fogColor: 0xe3b18d,
     fogDensity: 0.012,
+    cloudCoverage: 0.42,
+    cloudDarkness: 0.1,
+    starVisibility: 0.0,
   },
   evening_screening: {
     name: 'সন্ধ্যার প্রদর্শনী',
@@ -150,6 +347,9 @@ export const LIGHTING_PRESETS: Record<string, SkyPreset> = {
     hemiIntensity: 0.56,
     fogColor: 0x18212e,
     fogDensity: 0.018,
+    cloudCoverage: 0.25,
+    cloudDarkness: 0.25,
+    starVisibility: 0.6,
   },
   dawn_ghat: {
     name: 'ভোরের ঘাট',
@@ -164,11 +364,14 @@ export const LIGHTING_PRESETS: Record<string, SkyPreset> = {
     hemiIntensity: 0.9,
     fogColor: 0xd8bca3,
     fogDensity: 0.012,
+    cloudCoverage: 0.3,
+    cloudDarkness: 0.08,
+    starVisibility: 0.0,
   },
 };
 
 export function createSkyDome(preset: SkyPreset): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(140, 24, 16);
+  const geo = new THREE.SphereGeometry(155, 32, 20);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -179,6 +382,10 @@ export function createSkyDome(preset: SkyPreset): THREE.Mesh {
       uHorizon: { value: new THREE.Color(preset.horizonColor) },
       uSunDir: { value: new THREE.Vector3(...preset.sunDir).normalize() },
       uSunColor: { value: new THREE.Color(preset.sunColor) },
+      uTime: { value: 0 },
+      uCloudCoverage: { value: preset.cloudCoverage ?? 0.42 },
+      uCloudDarkness: { value: preset.cloudDarkness ?? 0.1 },
+      uStars: { value: preset.starVisibility ?? 0.0 },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -194,23 +401,75 @@ export function createSkyDome(preset: SkyPreset): THREE.Mesh {
       uniform vec3 uHorizon;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
+      uniform float uTime;
+      uniform float uCloudCoverage;
+      uniform float uCloudDarkness;
+      uniform float uStars;
       varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(234.34, 435.345));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += vnoise(p) * a;
+          p = p * 2.03 + vec2(11.3, 7.1);
+          a *= 0.5;
+        }
+        return v;
+      }
 
       void main() {
         vec3 dir = normalize(vWorldPos);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
-        col = mix(col, uTop, smoothstep(0.24, 0.9, h));
+        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.24, h));
+        col = mix(col, uTop, smoothstep(0.22, 0.86, h));
 
-        // Soft sun glow disc
+        // Soft warm Mie scatter + sun disc (attenuated by overcast clouds)
         float sunAmt = max(dot(dir, uSunDir), 0.0);
-        col += uSunColor * pow(sunAmt, 36.0) * 0.65;
-        col += uSunColor * pow(sunAmt, 5.0) * 0.12;
+        float sunClear = 1.0 - smoothstep(0.55, 0.92, uCloudCoverage);
+        col += uSunColor * pow(sunAmt, 42.0) * 0.75 * sunClear;
+        col += uSunColor * pow(sunAmt, 6.0) * 0.16 * (0.4 + 0.6 * sunClear);
 
-        // Subtle procedural clouds
-        float cloudBand = smoothstep(0.06, 0.25, h) * (1.0 - smoothstep(0.45, 0.85, h));
-        float cx = sin(dir.x * 7.0 + dir.z * 4.0) * cos(dir.z * 6.0 - dir.x * 3.0);
-        col = mix(col, col + vec3(0.14, 0.13, 0.12), smoothstep(0.25, 0.85, cx) * cloudBand * 0.35);
+        // Layered drifting cumulus / monsoon clouds
+        float cloudBand = smoothstep(0.04, 0.18, h) * (1.0 - smoothstep(0.75, 0.98, h));
+        vec2 cUv = dir.xz / (h + 0.24) * 1.45 + vec2(uTime * 0.008, uTime * 0.003);
+        float cl = fbm(cUv);
+        float clEdge = smoothstep(1.0 - uCloudCoverage - 0.18, 1.0 - uCloudCoverage + 0.26, cl);
+        float clLit = smoothstep(0.38, 0.82, fbm(cUv + uSunDir.xz * 0.12));
+        vec3 cloudBase = mix(uHorizon, vec3(0.96, 0.93, 0.9), 0.5) * (1.0 - uCloudDarkness * 0.72);
+        vec3 cloudSun = uSunColor * (0.42 + 0.35 * sunClear);
+        vec3 cloudCol = mix(cloudBase * 0.78, cloudBase + cloudSun * 0.35, clLit);
+        col = mix(col, cloudCol, clEdge * cloudBand * 0.78);
+
+        // Crisp subtle stars on clear dusk / post-rain nights
+        if (uStars > 0.01 && h > 0.12) {
+          vec2 sUv = floor(dir.xz / (dir.y + 0.15) * 115.0);
+          float s = hash21(sUv);
+          float star = smoothstep(0.9965, 0.9998, s);
+          float twinkle = 0.75 + 0.25 * sin(uTime * 2.1 + s * 80.0);
+          col += vec3(0.86, 0.92, 1.0) * star * twinkle * uStars * (1.0 - clEdge) * smoothstep(0.12, 0.38, h);
+        }
+
+        // Horizon atmospheric haze skirt
+        float haze = exp(-h * 8.5) * 0.18;
+        col = mix(col, uHorizon, haze);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -223,13 +482,26 @@ export function createSkyDome(preset: SkyPreset): THREE.Mesh {
   return mesh;
 }
 
-export function updateSkyDome(sky: THREE.Mesh, preset: SkyPreset): void {
+export function updateSkyDome(sky: THREE.Mesh, preset: SkyPreset, time?: number): void {
   const mat = sky.material as THREE.ShaderMaterial;
   mat.uniforms.uTop.value.setHex(preset.topColor);
   mat.uniforms.uMid.value.setHex(preset.midColor);
   mat.uniforms.uHorizon.value.setHex(preset.horizonColor);
   mat.uniforms.uSunDir.value.set(...preset.sunDir).normalize();
   mat.uniforms.uSunColor.value.setHex(preset.sunColor);
+  mat.uniforms.uCloudCoverage.value = preset.cloudCoverage ?? 0.42;
+  mat.uniforms.uCloudDarkness.value = preset.cloudDarkness ?? 0.1;
+  mat.uniforms.uStars.value = preset.starVisibility ?? 0.0;
+  if (time !== undefined) {
+    mat.uniforms.uTime.value = time;
+  }
+}
+
+export function updateSkyDomeTime(sky: THREE.Mesh, time: number): void {
+  const mat = sky.material as THREE.ShaderMaterial;
+  if (mat.uniforms?.uTime) {
+    mat.uniforms.uTime.value = time;
+  }
 }
 
 /**
@@ -320,8 +592,8 @@ export function createWaterCausticsMaterial(
     blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.35 },
-      uColor: { value: new THREE.Color(0x9ce2e8) },
+      uIntensity: { value: 0.26 },
+      uColor: { value: new THREE.Color(0xb6cbb2) },
       uTex: { value: causticTex },
       uUseVoronoi: { value: useShaderVoronoi ? 1.0 : 0.0 },
     },
@@ -395,7 +667,7 @@ export function createGodRayPlanes(
     map: godRayTex,
     color: colorHex,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.2,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,

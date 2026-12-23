@@ -358,16 +358,27 @@ export function buildCh5ClipCatalog(state: GameState): FootageClip[] {
     },
   ];
 
-  // Merge user's blur selections from state.clips if already recorded
+  // Merge user's blur selections from state.clips if already recorded,
+  // and strictly lock any clip whose consent was declined.
   return catalog.map((item) => {
     const saved = existingMap.get(item.id);
-    if (!saved) return item;
-    return {
-      ...item,
-      blurred: saved.blurred,
-      consentState:
-        saved.consentState === 'red' ? 'red' : item.consentState,
-    };
+    const isDeclined = state.declinedClipIds.includes(item.id);
+    const merged: FootageClip = saved
+      ? {
+          ...item,
+          blurred: saved.blurred,
+          consentState:
+            saved.consentState === 'red' ? 'red' : item.consentState,
+        }
+      : item;
+    if (isDeclined) {
+      return {
+        ...merged,
+        consentState: 'red',
+        lockedReason: 'সম্মতি প্রত্যাখ্যান করা হয়েছে — ব্যবহার করা যাবে না',
+      };
+    }
+    return merged;
   });
 }
 

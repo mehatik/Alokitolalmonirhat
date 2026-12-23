@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlokitoEngine } from './engine/engine';
-import { ProceduralAudio } from './engine/audio';
+import { ProceduralAudio, type AmbienceMode } from './engine/audio';
 import { BanglaVoiceOver, type VoiceStateSnapshot } from './engine/voiceOver';
 import { createDefaultSettings, isWebGLAvailable } from './engine/quality';
 import type {
@@ -18,6 +18,7 @@ import {
   CHAPTER_META,
   computeCommunityMeter,
   createInitialGameState,
+  evaluateCondition,
   loadGame,
   loadSettings,
   saveGame,
@@ -93,6 +94,11 @@ export default function App() {
 
   const activeNode = useMemo(() => getNodeById(gameState.nodeId) ?? getNodeById('ch1_1_start')!, [gameState.nodeId]);
   const meter = useMemo(() => computeCommunityMeter(gameState), [gameState]);
+  const hasPendingEpilogue = useMemo(() => {
+    if (activeNode.type !== 'ending' || !activeNode.next) return false;
+    const epilogue = getNodeById(activeNode.next);
+    return Boolean(epilogue && evaluateCondition(gameState, epilogue.condition));
+  }, [activeNode, gameState]);
 
   const pushToasts = useCallback((items: Array<{ text: string; tone: 'positive' | 'negative' | 'neutral' }>) => {
     if (items.length === 0) return;
@@ -203,13 +209,26 @@ export default function App() {
     });
   }, [activeNode.id, activeNode.text, activeNode.speaker, activeNode.speakerKey, ready, screen, exploreMode, modal, settings.voiceOverEnabled, settings.voiceOverRate]);
 
-  // Sync active chapter, camera shot, speaker, and rain with 3D engine
+  // Sync active chapter, scene mood, camera shot, speaker, and rain with 3D engine & audio
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine || !ready) return;
     engine.setTitleMode(screen === 'title');
     if (screen === 'playing') {
+      const sceneId = activeNode.sceneId;
+      const storyProgress = {
+        sceneId,
+        shotId: activeNode.shot,
+        nodeId: activeNode.id,
+        allocatedTasks: gameState.allocatedTaskIds['ch3_2_allocate'] ?? [],
+        flags: gameState.flags,
+        vars: gameState.vars,
+      };
+      engine.setSceneContext(sceneId);
+      engine.setStoryState(storyProgress);
       void engine.loadChapter(activeNode.chapter, activeNode.shot).then(() => {
+        engine.setSceneContext(sceneId);
+        engine.setStoryState(storyProgress);
         if (!exploreMode) {
           engine.setShot(activeNode.shot);
         }
@@ -217,8 +236,28 @@ export default function App() {
       engine.setSpeaker(activeNode.speakerKey);
       engine.setRain(Boolean(activeNode.rain));
       audioRef.current?.setRain(Boolean(activeNode.rain));
+      const modeMap: Record<string, AmbienceMode> = {
+        ch1_ghat: 'ch1_ghat',
+        ch1_erosion: 'ch1_erosion',
+        ch1_courtyard: 'ch1_courtyard',
+        ch1_collapse: 'ch1_collapse',
+        ch1_ghat_night: 'ch1_ghat_night',
+        ch2_camp: 'ch2_camp',
+        ch2_bazaar: 'ch2_bazaar',
+        ch2_tea_stall: 'ch2_tea_stall',
+        ch2_school: 'ch2_school',
+        ch2_home: 'ch2_home',
+        ch2_camp_dawn: 'ch2_camp_dawn',
+        ch3_library: 'ch3_library',
+        ch3_library_night: 'ch3_library_night',
+        ch3_rice_field: 'ch3_rice_field',
+        ch3_library_open: 'ch3_library_open',
+      };
+      audioRef.current?.setMode(modeMap[sceneId] ?? 'default');
+    } else {
+      audioRef.current?.setMode('ch1_ghat');
     }
-  }, [activeNode, ready, screen, exploreMode]);
+  }, [activeNode, gameState.allocatedTaskIds, gameState.flags, gameState.vars, ready, screen, exploreMode]);
 
   // Persist save state in localStorage
   useEffect(() => {
@@ -235,6 +274,7 @@ export default function App() {
     const fresh = createInitialGameState();
     setGameState(fresh);
     setExploreMode(false);
+    engineRef.current?.setExploreMode(false);
     setScreen('playing');
     engineRef.current?.setTitleMode(false);
   }, []);
@@ -246,6 +286,7 @@ export default function App() {
     if (loaded) {
       setGameState(loaded);
       setExploreMode(false);
+      engineRef.current?.setExploreMode(false);
       setScreen('playing');
       engineRef.current?.setTitleMode(false);
     } else {
@@ -279,6 +320,7 @@ export default function App() {
       const res = jumpToChapter(gameState, ch);
       setGameState(res.state);
       setExploreMode(false);
+      engineRef.current?.setExploreMode(false);
       setScreen('playing');
       pushToasts(res.toasts);
     },
@@ -297,6 +339,7 @@ export default function App() {
     const res = jumpToChapter(marked, ch);
     setGameState(res.state);
     setExploreMode(false);
+    engineRef.current?.setExploreMode(false);
     setScreen('playing');
     pushToasts(res.toasts);
   }, [gameState, pendingNoticeChapter, pushToasts]);
@@ -327,10 +370,14 @@ export default function App() {
     userInteractedRef.current = true;
     audioRef.current?.unlock();
     voiceRef.current?.stop();
+    if (!activeNode.next && !activeNode.nextByCondition && activeNode.nextChapter) {
+      handleSelectChapter(activeNode.nextChapter);
+      return;
+    }
     const res = advanceLine(gameState);
     setGameState(res.state);
     pushToasts(res.toasts);
-  }, [gameState, pushToasts]);
+  }, [activeNode.next, activeNode.nextByCondition, activeNode.nextChapter, gameState, handleSelectChapter, pushToasts]);
 
   const handleChoose = useCallback(
     (option: ChoiceOption) => {
@@ -354,10 +401,34 @@ export default function App() {
   const handleToggleExplore = useCallback(() => {
     setExploreMode((prev) => {
       const next = !prev;
+      if (!next) {
+        const sceneId = activeNode.sceneId;
+        engineRef.current?.setSceneContext(sceneId);
+        engineRef.current?.setRain(Boolean(activeNode.rain));
+        audioRef.current?.setRain(Boolean(activeNode.rain));
+        const modeMap: Record<string, AmbienceMode> = {
+          ch1_ghat: 'ch1_ghat',
+          ch1_erosion: 'ch1_erosion',
+          ch1_courtyard: 'ch1_courtyard',
+          ch1_collapse: 'ch1_collapse',
+          ch1_ghat_night: 'ch1_ghat_night',
+          ch2_camp: 'ch2_camp',
+          ch2_bazaar: 'ch2_bazaar',
+          ch2_tea_stall: 'ch2_tea_stall',
+          ch2_school: 'ch2_school',
+          ch2_home: 'ch2_home',
+          ch2_camp_dawn: 'ch2_camp_dawn',
+          ch3_library: 'ch3_library',
+          ch3_library_night: 'ch3_library_night',
+          ch3_rice_field: 'ch3_rice_field',
+          ch3_library_open: 'ch3_library_open',
+        };
+        audioRef.current?.setMode(modeMap[sceneId] ?? 'default');
+      }
       engineRef.current?.setExploreMode(next);
       return next;
     });
-  }, []);
+  }, [activeNode.rain, activeNode.sceneId]);
 
   const handleRequestGyro = useCallback(async () => {
     try {
@@ -467,7 +538,32 @@ export default function App() {
             toasts={toasts}
             onToggleCamera={handleToggleCamera}
             onToggleExplore={handleToggleExplore}
-            onSelectWaypoint={(wp) => engineRef.current?.moveToWaypoint(wp)}
+            onSelectWaypoint={(wp) => {
+              const wpScene: Record<string, { sceneId: string; preset: string; mode: AmbienceMode }> = {
+                wp_ghat: { sceneId: 'ch1_ghat', preset: 'golden_afternoon', mode: 'ch1_ghat' },
+                wp_elder: { sceneId: 'ch1_erosion', preset: 'erosion_golden', mode: 'ch1_erosion' },
+                wp_courtyard: { sceneId: 'ch1_courtyard', preset: 'twilight_courtyard', mode: 'ch1_courtyard' },
+                wp_collapse: { sceneId: 'ch1_collapse', preset: 'rain_night', mode: 'ch1_collapse' },
+                wp_ghat_night: { sceneId: 'ch1_ghat_night', preset: 'after_rain_night', mode: 'ch1_ghat_night' },
+                wp_camp: { sceneId: 'ch2_camp', preset: 'morning_camp_haze', mode: 'ch2_camp' },
+                wp_bazaar: { sceneId: 'ch2_bazaar', preset: 'bazaar_midmorning', mode: 'ch2_bazaar' },
+                wp_tea: { sceneId: 'ch2_tea_stall', preset: 'night_bulb', mode: 'ch2_tea_stall' },
+                wp_school: { sceneId: 'ch2_school', preset: 'school_morning', mode: 'ch2_school' },
+                wp_home: { sceneId: 'ch2_home', preset: 'afternoon_home', mode: 'ch2_home' },
+                wp_camp_dawn: { sceneId: 'ch2_camp_dawn', preset: 'dawn_camp', mode: 'ch2_camp_dawn' },
+                wp_lib: { sceneId: 'ch3_library', preset: 'library_morning', mode: 'ch3_library' },
+                wp_lantern: { sceneId: 'ch3_library_night', preset: 'library_lantern_night', mode: 'ch3_library_night' },
+                wp_rice: { sceneId: 'ch3_rice_field', preset: 'rice_field_morning', mode: 'ch3_rice_field' },
+              };
+              const mapped = wpScene[wp.id];
+              if (mapped) {
+                engineRef.current?.setSceneContext(mapped.sceneId);
+                engineRef.current?.applyLightingPreset(mapped.preset, true);
+                engineRef.current?.setRain(mapped.sceneId === 'ch1_collapse');
+                audioRef.current?.setMode(mapped.mode);
+              }
+              engineRef.current?.moveToWaypoint(wp);
+            }}
             onToggleSound={() =>
               setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
             }
@@ -508,6 +604,7 @@ export default function App() {
               }}
               onOpenCredits={() => setModal('credits')}
               onRestartChapter={() => handleSelectChapter(gameState.chapter)}
+              hasPendingEpilogue={hasPendingEpilogue}
             />
           )}
         </>

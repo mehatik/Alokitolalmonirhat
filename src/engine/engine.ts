@@ -16,13 +16,14 @@ import {
   getTierTextureSize,
 } from './quality';
 import { generateTextureBankProgressive, type ProceduralTextureBank } from './textures';
-import { LIGHTING_PRESETS, createSkyDome, updateSkyDome } from './shaders';
+import { LIGHTING_PRESETS, createSkyDome, updateSkyDome, updateSkyDomeTime, type SkyPreset } from './shaders';
 import { PostPipeline } from './post';
-import { buildChapter1Scene, type BuiltChapterScene } from './scenes/chapter1Scene';
+import { buildChapter1Scene, type BuiltChapterScene, type StorySceneProgress } from './scenes/chapter1Scene';
 import { buildChapter2Scene } from './scenes/chapter2Scene';
 import { buildChapter3Scene } from './scenes/chapter3Scene';
 import { buildChapter4Scene } from './scenes/chapter4Scene';
 import { buildChapter5Scene } from './scenes/chapter5Scene';
+import { loadOfficialLogoImage } from './alokitoBranding';
 
 export interface EngineCallbacks {
   onLoadProgress?: (pct: number, label: string) => void;
@@ -36,17 +37,41 @@ const _camTargetLook = new THREE.Vector3();
 const _curLook = new THREE.Vector3(0, 1, 0);
 const _tmpVec = new THREE.Vector3();
 
+function getResponsiveFov(aspect: number): number {
+  if (aspect < 0.75) return 58;
+  if (aspect < 1.0) return 52;
+  return 48;
+}
+
 function disposeObjectTree(root: THREE.Object3D): void {
+  const disposedTex = new Set<THREE.Texture>();
+  const disposeClonedTex = (tex: THREE.Texture | null | undefined) => {
+    if (tex && tex.userData?.cloned && !disposedTex.has(tex)) {
+      disposedTex.add(tex);
+      tex.dispose();
+    }
+  };
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
       mesh.geometry.dispose();
     }
+    const disposeMat = (m: THREE.Material | undefined) => {
+      if (!m) return;
+      const std = m as THREE.MeshStandardMaterial;
+      if (std.isMeshStandardMaterial) {
+        disposeClonedTex(std.map);
+        disposeClonedTex(std.normalMap);
+        disposeClonedTex(std.roughnessMap);
+        disposeClonedTex(std.aoMap);
+      }
+      if (typeof m.dispose === 'function') m.dispose();
+    };
     const mat = mesh.material;
     if (Array.isArray(mat)) {
-      mat.forEach((m) => m?.dispose?.());
-    } else if (mat && typeof mat.dispose === 'function') {
-      mat.dispose();
+      mat.forEach((m) => disposeMat(m));
+    } else if (mat) {
+      disposeMat(mat);
     }
   });
 }
@@ -65,8 +90,13 @@ export class AlokitoEngine {
   private currentScene: BuiltChapterScene | null = null;
   private currentChapter: ChapterNumber | null = null;
   private currentShotId: CameraShotId = 'ghat_wide';
+  private currentSceneId = 'ch1_ghat';
+  private currentStoryState: StorySceneProgress | null = null;
   private activeSpeakerKey: string | undefined;
   private isRainActive = false;
+  private targetPreset: SkyPreset = LIGHTING_PRESETS.golden_afternoon;
+  private _lerpColor = new THREE.Color();
+  private _lerpDir = new THREE.Vector3();
   private isTitleMode = true;
   private isExploreMode = false;
   private reducedMotion = false;
@@ -93,6 +123,7 @@ export class AlokitoEngine {
   private gyroPitch = 0;
   private activePointers = new Map<number, { x: number; y: number }>();
   private lastPinchDist = 0;
+  private wasPinching = false;
   private lastTapAt = 0;
   private baseShotPos = new THREE.Vector3(4.8, 4.4, 11.2);
   private baseShotLook = new THREE.Vector3(-3.5, 1.0, -2.5);
@@ -130,7 +161,7 @@ export class AlokitoEngine {
     this.scene.background = new THREE.Color(initialPreset.fogColor);
     this.scene.fog = new THREE.FogExp2(initialPreset.fogColor, initialPreset.fogDensity);
 
-    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.2, 260);
+    this.camera = new THREE.PerspectiveCamera(getResponsiveFov(width / height), width / height, 0.2, 260);
     this.camera.position.copy(this.baseShotPos);
     _curLook.copy(this.baseShotLook);
     this.camera.lookAt(_curLook);
@@ -151,8 +182,10 @@ export class AlokitoEngine {
     this.sunLight = new THREE.DirectionalLight(initialPreset.sunColor, initialPreset.sunIntensity);
     this.sunLight.position.set(...initialPreset.sunDir);
     this.sunLight.castShadow = this.shouldUseShadows();
-    const shadowSize = Math.max(512, getTierShadowSize(this.settings.activeTier) || 1024);
-    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    if (this.shouldUseShadows()) {
+      const shadowSize = Math.max(512, getTierShadowSize(this.settings.activeTier));
+      this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    }
     this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.02;
     this.sunLight.shadow.camera.left = -22;
@@ -199,6 +232,7 @@ export class AlokitoEngine {
   }
 
   public async init(chapter: ChapterNumber, shot: CameraShotId): Promise<void> {
+    void loadOfficialLogoImage();
     const texSize = getTierTextureSize(this.settings.activeTier, this.isMobile);
     this.texBank = await generateTextureBankProgressive(
       texSize,
@@ -210,6 +244,11 @@ export class AlokitoEngine {
     await this.loadChapter(chapter, shot);
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
+    }
+
+    // Render one synchronous initial frame before resolving ready so mobile never flashes blank
+    if (!this.post.render()) {
+      this.renderer.render(this.scene, this.camera);
     }
 
     this.lastTime = performance.now();
@@ -254,6 +293,10 @@ export class AlokitoEngine {
     this.currentScene = built;
     this.currentChapter = chapter;
     this.scene.add(built.root);
+    built.setSceneContext?.(this.currentSceneId);
+    if (this.currentStoryState) {
+      built.setStoryState?.(this.currentStoryState);
+    }
     this.applyTechniqueUniforms();
     this.callbacks.onWaypointsReady?.(built.waypoints);
 
@@ -261,47 +304,83 @@ export class AlokitoEngine {
     if (targetShot) {
       this.setShot(targetShot, true);
     }
+
+    if (!this.post.render()) {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   public setShot(shotId: CameraShotId, snap = false): void {
     this.currentShotId = shotId;
     const def = this.currentScene?.shots[shotId];
     if (!def) return;
+    const nextPreset = LIGHTING_PRESETS[def.preset] ?? LIGHTING_PRESETS.golden_afternoon;
+    const dist = this.baseShotPos.distanceTo(_tmpVec.set(...def.pos));
+    const lookDist = this.baseShotLook.distanceTo(_tmpVec.set(...def.look));
+    const presetJump = Math.abs(this.targetPreset.sunIntensity - nextPreset.sunIntensity) > 0.7;
+    const shouldSnap = snap || dist > 3.5 || lookDist > 3.5 || presetJump;
+
     this.baseShotPos.set(...def.pos);
     this.baseShotLook.set(...def.look);
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.orbitDistScale = 1;
-    this.applyLightingPreset(def.preset);
-    if (snap) {
+    this.applyLightingPreset(def.preset, shouldSnap);
+    if (shouldSnap) {
       this.camera.position.copy(this.baseShotPos);
       _curLook.copy(this.baseShotLook);
       this.camera.lookAt(_curLook);
     }
   }
 
+  public setSceneContext(sceneId: string): void {
+    this.currentSceneId = sceneId;
+    this.currentScene?.setSceneContext?.(sceneId);
+  }
+
+  public setStoryState(state: StorySceneProgress): void {
+    this.currentStoryState = state;
+    this.currentScene?.setStoryState?.(state);
+  }
+
   public moveToWaypoint(wp: WaypointDef): void {
+    const dist = this.baseShotPos.distanceTo(_tmpVec.set(...wp.position));
+    const lookDist = this.baseShotLook.distanceTo(_tmpVec.set(...wp.lookAt));
     this.baseShotPos.set(...wp.position);
     this.baseShotLook.set(...wp.lookAt);
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.orbitDistScale = 1;
+    // Snap cleanly across zones or large camera turns so software WebGL never lingers over blank ground
+    if (dist > 4.0 || lookDist > 4.0) {
+      this.camera.position.copy(this.baseShotPos);
+      _curLook.copy(this.baseShotLook);
+      this.camera.lookAt(_curLook);
+    }
   }
 
-  public applyLightingPreset(presetKey: string): void {
+  public applyLightingPreset(presetKey: string, snap = false): void {
     const preset = LIGHTING_PRESETS[presetKey] ?? LIGHTING_PRESETS.golden_afternoon;
-    this.sunLight.color.setHex(preset.sunColor);
-    this.sunLight.intensity = preset.sunIntensity;
-    this.sunLight.position.set(...preset.sunDir);
-    this.hemiLight.color.setHex(preset.hemiSky);
-    this.hemiLight.groundColor.setHex(preset.hemiGround);
-    this.hemiLight.intensity = preset.hemiIntensity;
-    this.scene.background = new THREE.Color(preset.fogColor);
-    if (this.scene.fog && this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.color.setHex(preset.fogColor);
-      this.scene.fog.density = this.settings.techniques.volumetricFog ? preset.fogDensity : 0;
+    this.targetPreset = preset;
+    if (snap) {
+      this.sunLight.color.setHex(preset.sunColor);
+      this.sunLight.intensity = preset.sunIntensity;
+      this.sunLight.position.set(...preset.sunDir);
+      this.hemiLight.color.setHex(preset.hemiSky);
+      this.hemiLight.groundColor.setHex(preset.hemiGround);
+      this.hemiLight.intensity = preset.hemiIntensity;
+      this.scene.environmentIntensity = preset.sunIntensity < 0.7 ? 0.24 : 1.0;
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.setHex(preset.fogColor);
+      } else {
+        this.scene.background = new THREE.Color(preset.fogColor);
+      }
+      if (this.scene.fog && this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.setHex(preset.fogColor);
+        this.scene.fog.density = this.settings.techniques.volumetricFog ? preset.fogDensity : 0;
+      }
+      updateSkyDome(this.skyDome, preset, this.elapsed);
     }
-    updateSkyDome(this.skyDome, preset);
   }
 
   public setSpeaker(speakerKey?: string): void {
@@ -319,7 +398,7 @@ export class AlokitoEngine {
   public setExploreMode(explore: boolean): void {
     this.isExploreMode = explore;
     if (!explore) {
-      this.setShot(this.currentShotId);
+      this.setShot(this.currentShotId, true);
     }
   }
 
@@ -377,10 +456,11 @@ export class AlokitoEngine {
         mesh.visible = t.ambientOcclusion;
       }
       if (mesh.name === 'glow_sprite') {
-        // Hide duplicate glow sprites only when real Bloom composer is active
+        // Hide duplicate glow sprites only when real Bloom composer is active or lamp is turned off for daytime
         const useComposerBloom =
           !this.isSoftwareGl && this.settings.activeTier === 'high' && t.emissiveBloom;
-        mesh.visible = t.emissiveBloom && !useComposerBloom;
+        const lampOn = mesh.userData?.lampEnabled !== false;
+        mesh.visible = lampOn && t.emissiveBloom && !useComposerBloom;
       }
       const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
       if (mat && mat.userData?.fxShader) {
@@ -393,11 +473,19 @@ export class AlokitoEngine {
         }
       }
       if (mat && mat.isMeshStandardMaterial) {
+        const baseNormal =
+          typeof mat.userData?.baseNormalScale === 'number'
+            ? mat.userData.baseNormalScale
+            : 0.65;
+        const baseRough =
+          typeof mat.userData?.baseRoughness === 'number'
+            ? mat.userData.baseRoughness
+            : 1.0;
         if ('normalScale' in mat && mat.normalMap) {
-          mat.normalScale.set(t.normalMapping ? 0.65 : 0, t.normalMapping ? 0.65 : 0);
+          mat.normalScale.set(t.normalMapping ? baseNormal : 0, t.normalMapping ? baseNormal : 0);
         }
         if ('roughnessMap' in mat && mat.roughnessMap) {
-          mat.roughness = t.roughnessMap ? 1.0 : 0.85;
+          mat.roughness = t.roughnessMap ? baseRough : 0.85;
         }
         if ('aoMapIntensity' in mat && mat.aoMap) {
           mat.aoMapIntensity = t.ambientOcclusion ? 0.7 : 0;
@@ -431,12 +519,18 @@ export class AlokitoEngine {
       const prev = this.activePointers.get(e.pointerId);
       if (!prev) return;
       if (this.activePointers.size === 1) {
+        if (this.wasPinching) {
+          this.wasPinching = false;
+          this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          return;
+        }
         const dx = e.clientX - prev.x;
         const dy = e.clientY - prev.y;
         const mult = this.isExploreMode ? 0.0055 : 0.0022;
         this.orbitYaw = THREE.MathUtils.clamp(this.orbitYaw - dx * mult, -1.35, 1.35);
         this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * mult, -0.22, 0.55);
       } else if (this.activePointers.size === 2) {
+        this.wasPinching = true;
         this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         const pts = Array.from(this.activePointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -451,8 +545,14 @@ export class AlokitoEngine {
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      try {
+        dom.releasePointerCapture?.(e.pointerId);
+      } catch {
+        // ignore if pointer capture was already released
+      }
       this.activePointers.delete(e.pointerId);
       if (this.activePointers.size < 2) this.lastPinchDist = 0;
+      if (this.activePointers.size === 0) this.wasPinching = false;
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -481,6 +581,11 @@ export class AlokitoEngine {
     const onContextRestored = () => {
       this.contextLost = false;
       this.applyToneMapping();
+      this.envTex?.dispose();
+      this.envTex = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      this.scene.environment = this.envTex;
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
       this.rebuildPostPipeline();
       if (this.currentChapter) {
         const ch = this.currentChapter;
@@ -513,10 +618,14 @@ export class AlokitoEngine {
       if (this.disposed) return;
       const w = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
       const h = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
-      this.camera.aspect = w / h;
+      const aspect = w / h;
+      this.camera.fov = getResponsiveFov(aspect);
+      this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
-      this.post.setSize(w, h);
+      if (!this.isSoftwareGl && this.settings.activeTier === 'high') {
+        this.post.setSize(w, h);
+      }
     });
     this.resizeObserver.observe(this.mountEl);
 
@@ -595,6 +704,7 @@ export class AlokitoEngine {
       for (let i = 0; i < actors.length; i++) {
         const actor = actors[i];
         actor.torso.scale.y = 1 + Math.sin(this.elapsed * 1.9 + actor.phase) * 0.025;
+        actor.updatePose?.(this.elapsed, dt, actor.key === this.activeSpeakerKey);
         if (speakerObj && actor.key !== this.activeSpeakerKey) {
           _tmpVec.subVectors(speakerObj.position, actor.group.position);
           const worldAngle = Math.atan2(_tmpVec.x, _tmpVec.z);
@@ -618,6 +728,54 @@ export class AlokitoEngine {
         rainOn: this.isRainActive,
       });
     }
+
+    // Smooth atmospheric lighting & sky dome transitions between presets
+    const lk = 1 - Math.exp(-3.2 * dt);
+    const tp = this.targetPreset;
+    this.sunLight.color.lerp(this._lerpColor.setHex(tp.sunColor), lk);
+    this.sunLight.intensity = THREE.MathUtils.lerp(this.sunLight.intensity, tp.sunIntensity, lk);
+    this.sunLight.position.lerp(this._lerpDir.set(...tp.sunDir), lk);
+    this.hemiLight.color.lerp(this._lerpColor.setHex(tp.hemiSky), lk);
+    this.hemiLight.groundColor.lerp(this._lerpColor.setHex(tp.hemiGround), lk);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, tp.hemiIntensity, lk);
+    const targetEnv = tp.sunIntensity < 0.7 ? 0.24 : 1.0;
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(
+      this.scene.environmentIntensity,
+      targetEnv,
+      lk
+    );
+    const fogTarget = this.settings.techniques.volumetricFog ? tp.fogDensity : 0;
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.lerp(this._lerpColor.setHex(tp.fogColor), lk);
+    }
+    if (this.scene.fog && this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.lerp(this._lerpColor.setHex(tp.fogColor), lk);
+      this.scene.fog.density = THREE.MathUtils.lerp(this.scene.fog.density, fogTarget, lk);
+    }
+    const skyMat = this.skyDome.material as THREE.ShaderMaterial;
+    if (skyMat?.uniforms) {
+      skyMat.uniforms.uTop.value.lerp(this._lerpColor.setHex(tp.topColor), lk);
+      skyMat.uniforms.uMid.value.lerp(this._lerpColor.setHex(tp.midColor), lk);
+      skyMat.uniforms.uHorizon.value.lerp(this._lerpColor.setHex(tp.horizonColor), lk);
+      skyMat.uniforms.uSunColor.value.lerp(this._lerpColor.setHex(tp.sunColor), lk);
+      skyMat.uniforms.uSunDir.value.lerp(this._lerpDir.set(...tp.sunDir).normalize(), lk).normalize();
+      skyMat.uniforms.uCloudCoverage.value = THREE.MathUtils.lerp(
+        skyMat.uniforms.uCloudCoverage.value,
+        tp.cloudCoverage ?? 0.42,
+        lk
+      );
+      skyMat.uniforms.uCloudDarkness.value = THREE.MathUtils.lerp(
+        skyMat.uniforms.uCloudDarkness.value,
+        tp.cloudDarkness ?? 0.1,
+        lk
+      );
+      skyMat.uniforms.uStars.value = THREE.MathUtils.lerp(
+        skyMat.uniforms.uStars.value,
+        tp.starVisibility ?? 0.0,
+        lk
+      );
+    }
+    updateSkyDomeTime(this.skyDome, this.elapsed);
 
     // Camera choreography: gentle dolly/pan on title or dialogue, orbit/zoom when dragging
     _camTargetLook.copy(this.baseShotLook);
